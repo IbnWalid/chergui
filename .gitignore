@@ -1,0 +1,20 @@
+# Secrets : jamais dans Git
+.env
+.env.*
+!.env.example
+secrets/
+*.key
+*.pem
+
+# Réglages locaux de Claude Code (propres à chaque poste)
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
