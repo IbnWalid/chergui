@@ -1,0 +1,46 @@
+[project]
+name = "chergui"
+version = "0.0.1"
+description = "Capteur passif de détection d'intrusions pour flottes de drones MAVLink (PX4 / ArduPilot)"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Amine Moustage" }]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+chergui = "chergui.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# Skills tiers de Claude Code : gardés à l'identique, hors périmètre du style
+extend-exclude = [".claude"]
+
+[tool.ruff.lint]
+# E/F : erreurs de base, I : tri des imports, B : bugs fréquents,
+# UP : syntaxe Python moderne, S : règles de sécurité (bandit), D : docstrings
+select = ["E", "F", "I", "B", "UP", "S", "D"]
+
+[tool.ruff.lint.per-file-ignores]
+# Dans les tests, assert est normal et les docstrings détaillées superflues
+"tests/**" = ["S101", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
