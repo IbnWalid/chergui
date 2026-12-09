@@ -7,7 +7,65 @@ règles de détection et produit des alertes JSON destinées à Wazuh.
 > Le *chergui* est un vent d'est sec qui souffle sur le Maroc : on ne le voit
 > pas, mais on le sent passer. Le capteur fait pareil avec le trafic.
 
-**État : phase 1 (laboratoire).** Voir [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : phase 1 (laboratoire).** Le capteur écoute et journalise ; les règles
+de détection arrivent en phase 2. Voir [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Démarrage rapide
+
+Prérequis : Linux ou WSL2, Docker avec Compose, [uv](https://docs.astral.sh/uv/)
+(il installe Python 3.12 et les dépendances).
+
+```bash
+# 1. Installer l'environnement et lancer les tests (aucun labo nécessaire)
+uv sync
+uv run pytest
+
+# 2. Lancer le labo : 3 drones simulés + routeur + capteur
+#    (la 1re fois, compilation d'ArduPilot : 10 à 20 minutes)
+./lab/up.sh
+
+# 3. Regarder le capteur travailler : une ligne JSON par message MAVLink
+docker compose -f lab/compose.yaml logs -f capteur
+```
+
+Exemple de sortie :
+
+```json
+{"timestamp": "2026-12-09T00:08:21.236+00:00", "sysid": 1, "compid": 1, "type": "HEARTBEAT", "signed": false}
+```
+
+`signed` indique qu'un bloc de signature MAVLink2 est **présent**, pas qu'il est
+valide : le capteur n'a pas de clé (voir [ADR-0003](docs/adr/0003-conception-du-capteur-passif.md)).
+
+Autres façons de lancer le capteur :
+
+```bash
+uv run chergui listen --source tcp:127.0.0.1:5760                     # flux du labo depuis l'hôte
+uv run chergui listen --source udp:0.0.0.0:14560                      # flux poussé en UDP
+uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin   # rejeu d'un enregistrement
+uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin | jq -r .type | sort | uniq -c
+```
+
+Arrêter le labo : `./lab/down.sh`.
+
+## Architecture
+
+```text
+ drone1 ─┐  (SITL, réseau Docker isolé)
+ drone2 ─┼─► mavlink-router ──UDP──► capteur Chergui ──► JSON (stdout) ──► Wazuh (phase 2)
+ drone3 ─┘         │
+                   └── TCP 127.0.0.1:5760 (station sol ou capteur lancé sur l'hôte)
+```
+
+| Module | Rôle |
+|--------|------|
+| `src/chergui/sources.py` | Sources UDP / TCP / fichier, en lecture seule |
+| `src/chergui/decoder.py` | Découpage des trames, resynchronisation, conversion en JSON |
+| `src/chergui/sensor.py` | Boucle : octets → messages → lignes JSON |
+| `lab/` | Labo Docker : ArduCopter SITL, mavlink-router, capteur |
+
+Documentation : [décisions d'architecture](docs/adr/README.md),
+[modèle de menaces](docs/threat-model.md), [journal](docs/JOURNAL.md).
 
 ## Charte : 100 % défensif
 

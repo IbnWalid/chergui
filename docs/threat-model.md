@@ -1,0 +1,211 @@
+# Modèle de menaces — Chergui
+
+*Version 1 — 2026-12-09 — état du dépôt : fin de phase 1 (laboratoire).*
+
+## Résumé
+
+Chergui est un capteur **passif** : il lit du trafic MAVLink non fiable et produit
+des enregistrements JSON destinés, plus tard, à Wazuh. Les risques principaux ne
+sont donc pas le vol de données (il n'en détient pas de sensibles), mais
+**l'aveuglement du capteur** (désynchronisation de l'analyse, saturation),
+**la confiance mal placée dans ses sorties** (le champ `signed` signifie
+« signature présente », pas « signature valide » ; un sysid se falsifie librement)
+et **la transformation du capteur en émetteur** (violation de la charte par une
+modification de code ou une dépendance compromise). La chaîne
+d'approvisionnement (pymavlink, `fastcrc` natif, images de base) est la seconde
+zone à surveiller.
+
+## Périmètre et hypothèses
+
+**Dans le périmètre** : `src/chergui/` (capteur), `lab/` (labo SITL), `Dockerfile`,
+dépendances (`pyproject.toml`, `uv.lock`), chaîne de vérification
+(`.pre-commit-config.yaml`, `.claude/hooks/`).
+
+**Hors périmètre** : Wazuh (phase 2, pas encore présent), la radio (plus tard),
+la sécurité des autopilotes eux-mêmes, le poste de développement.
+
+**Hypothèses** (non validées avec le porteur, à relire) :
+
+1. En production, le capteur est placé sur un segment réseau où arrive le trafic
+   MAVLink d'une flotte (copie de flux d'un routeur, port miroir) ; ce trafic peut
+   contenir des trames forgées par un attaquant présent sur le lien.
+2. Le capteur n'a **aucune clé de signature MAVLink** et ne doit pas en avoir (un
+   capteur qui détient la clé devient une cible de vol de clé).
+3. La sortie JSON est consommée par une machine de confiance (agent Wazuh local).
+4. Le labo ne tourne que sur un poste de développement, jamais face à de vrais drones.
+
+**Questions ouvertes qui changeraient le classement** :
+
+- Le capteur sera-t-il un jour joignable depuis un réseau non maîtrisé (port UDP
+  exposé) ? Si oui, TM-002 passe en priorité haute.
+- Veut-on à terme vérifier les signatures (et donc confier une clé au capteur) ?
+  Cela réduit TM-004 mais crée un nouvel actif critique.
+- Quel délai de détection est acceptable ? (dimensionne les tampons et la
+  gestion de la contre-pression, TM-003.)
+
+## Modèle du système
+
+### Composants principaux
+
+| Composant | Rôle | Preuve |
+|-----------|------|--------|
+| Sources | Ouvrent UDP (réception), TCP (lecture) ou fichier ; ne font que lire | `src/chergui/sources.py` (`iter_chunks`) |
+| Décodeur | Découpe les trames, resynchronise octet par octet, délègue décodage et CRC à pymavlink (créé avec `file=None`) | `src/chergui/decoder.py` (`FrameDecoder`) |
+| Boucle capteur | Une ligne JSON par message sur stdout, bilan sur stderr | `src/chergui/sensor.py` (`run`) |
+| CLI | `chergui listen --source …` | `src/chergui/cli.py` |
+| Labo | 3 ArduCopter SITL + mavlink-router + capteur, Docker Compose | `lab/compose.yaml` |
+| Contrôles de dépôt | gitleaks, ruff (règles `S`), hook de charte | `.pre-commit-config.yaml`, `.claude/hooks/charte-defensive.sh` |
+
+### Flux de données et frontières de confiance
+
+- **Lien MAVLink (drones, attaquant potentiel) → routeur** : trames MAVLink v1/v2,
+  UDP. Aucune authentification hors signature MAVLink2 (non activée dans le labo).
+  Aucune validation : le routeur relaie.
+- **Routeur → capteur (UDP 14560)** : copie du flux, UDP, sans authentification
+  ni chiffrement. Le capteur ne fait que `recvfrom` (`_iter_udp`). Validation :
+  structure de trame, drapeaux d'incompatibilité, CRC avec `crc_extra` pour les
+  messages connus ; messages inconnus validés par leur contexte (`_try_frame`,
+  `_known_frame_inside`).
+- **Routeur → capteur (TCP 5760, option)** : même flux en TCP ; le capteur ne fait
+  que `recv` (`_iter_tcp`). Pas de fermeture du sens d'écriture : mavlink-router
+  coupe la connexion si on le fait (constaté).
+- **Capteur → consommateur (stdout JSON)** : champs typés (`int`, `bool`, nom de
+  type issu du dialecte ou `UNKNOWN_<id>`), sérialisés par `json.dumps`.
+- **Hôte → routeur du labo (TCP 127.0.0.1:5760)** : station sol ou outil local ;
+  peut envoyer des commandes **aux drones simulés**.
+- **Chaîne d'approvisionnement → construction** : PyPI (pymavlink, lxml, fastcrc,
+  verrouillés par `uv.lock` avec empreintes), GitHub (ArduPilot, mavlink-router :
+  tag + SHA vérifiés), Docker Hub / GHCR (images de base, par tag).
+
+#### Diagramme
+
+```mermaid
+flowchart LR
+  subgraph Lien non fiable
+    D[Drones]
+    A[Attaquant sur le lien]
+  end
+  subgraph Labo ou segment capteur
+    R[Routeur MAVLink]
+    C[Capteur Chergui]
+  end
+  subgraph Consommateurs
+    W[Wazuh futur]
+    G[Station sol locale]
+  end
+  subgraph Construction
+    P[PyPI et GitHub]
+  end
+  D --> R
+  A --> R
+  R --> C
+  C --> W
+  G --> R
+  P --> C
+```
+
+## Actifs et objectifs de sécurité
+
+| Actif | Pourquoi c'est important | Objectif |
+|-------|--------------------------|----------|
+| Visibilité du capteur (chaque trame vue) | Une trame non vue est une attaque non détectée | Disponibilité, intégrité |
+| Exactitude des enregistrements JSON | Base des futures règles et alertes Wazuh | Intégrité |
+| Propriété « passif » du capteur | Charte ; un capteur qui émet devient un vecteur d'attaque sur la flotte | Intégrité |
+| Dépendances et images | Code exécuté sur des octets hostiles | Intégrité |
+| Dépôt Git | Vitrine publique ; aucun secret ne doit y entrer | Confidentialité |
+
+## Modèle d'attaquant
+
+### Capacités
+
+- Émettre des trames MAVLink arbitraires sur le lien observé (radio ou réseau),
+  y compris avec un sysid usurpé, des octets parasites ou des trames malformées.
+- Positionner le drapeau « signé » et un bloc de signature quelconque.
+- Inonder le lien de trafic.
+- Publier une version malveillante d'un paquet PyPI ou d'une image de base
+  (attaque de chaîne d'approvisionnement).
+
+### Non-capacités
+
+- Pas d'accès à l'hôte du capteur ni au dépôt (sinon tout le modèle tombe).
+- Pas de clé de signature légitime (hypothèse 2).
+- Dans le labo : aucun accès réseau extérieur (`labnet` en `internal: true`,
+  port publié en 127.0.0.1).
+
+## Points d'entrée et surfaces d'attaque
+
+| Surface | Accès | Frontière | Remarques | Preuve |
+|---------|-------|-----------|-----------|--------|
+| Analyse des trames | Tout octet reçu | Routeur → capteur | Code Python + CRC natif (`fastcrc`) sur données hostiles | `decoder.py` `FrameDecoder.feed` |
+| Socket UDP | Datagrammes vers le port d'écoute | Réseau → capteur | Aucun filtrage d'émetteur, pas de limite de débit | `sources.py` `_iter_udp` |
+| Socket TCP | Flux du routeur | Routeur → capteur | Connexion sortante, lecture seule par convention | `sources.py` `_iter_tcp` |
+| Fichier rejoué | `file:CHEMIN` | Opérateur → capteur | Fichier fourni par un tiers (jeu de données public) | `sources.py` `_iter_file` |
+| Sortie JSON | stdout | Capteur → SIEM | Champs typés, pas de chaîne libre issue du réseau | `decoder.py` `to_record` |
+| Port TCP du labo | 127.0.0.1:5760 | Hôte → labo | Commandes possibles vers les drones simulés | `lab/compose.yaml`, `lab/router/main.conf` |
+
+## Principaux scénarios d'abus
+
+1. **Aveugler le capteur par désynchronisation** : l'attaquant injecte un octet
+   0xFE/0xFD juste avant une commande malveillante → un analyseur naïf lit une
+   fausse longueur et avale la commande → l'attaque passe inaperçue. *(Corrigé :
+   resynchronisation octet par octet, testée sur 200 tirages aléatoires.)*
+2. **Paraître signé** : l'attaquant met le drapeau de signature et 13 octets
+   quelconques sur une commande → le capteur écrit `"signed": true` → une règle
+   naïve « commande non signée » ne se déclenche pas.
+3. **Usurper un drone** : l'attaquant émet avec le sysid d'un drone légitime →
+   les enregistrements attribuent ses messages au drone → enquête faussée.
+4. **Saturer le capteur** : inondation UDP ou flux de messages coûteux → le
+   capteur ou son consommateur prend du retard → le noyau jette des datagrammes →
+   trous de visibilité.
+5. **Bloquer par la sortie** : consommateur lent ou bloqué → `out.write` bloque →
+   la boucle ne lit plus la socket → pertes UDP silencieuses.
+6. **Transformer le capteur en émetteur** : une modification de code (ou une
+   dépendance compromise) ajoute un envoi MAVLink → le capteur devient un point
+   d'injection sur la flotte.
+7. **Compromettre la chaîne d'approvisionnement** : version piégée de pymavlink
+   ou de `fastcrc` → code exécuté sur l'hôte du capteur, au plus près du réseau
+   des drones.
+8. **Message hors dialecte masqué** : l'attaquant envoie un message d'identifiant
+   inconnu suivi d'octets parasites → le capteur l'écarte (compromis de
+   resynchronisation) → un message exotique n'apparaît pas.
+
+## Tableau des menaces
+
+| ID | Source | Prérequis | Action | Impact | Actifs | Contrôles existants (preuve) | Lacunes | Atténuations recommandées | Idées de détection | Vraisemblance | Gravité | Priorité |
+|----|--------|-----------|--------|--------|--------|------------------------------|---------|---------------------------|--------------------|---------------|---------|----------|
+| TM-001 | Attaquant sur le lien | Peut émettre sur le lien | Octets parasites / fausses amorces pour désynchroniser l'analyse | Trames non vues | Visibilité | Resynchronisation octet par octet, validation des inconnus (`decoder.py` `_extract`, `_known_frame_inside`) ; tests de bruit (`tests/test_recorded_frames.py`) | Message inconnu suivi de bruit écarté (scénario 8) | Garder le test de propriété ; ajouter un fuzzing continu (Hypothesis ou Atheris) | Taux de `bad_frames` anormal → alerte « lien bruité ou attaque » | moyenne | haute | medium |
+| TM-002 | Attaquant réseau | Port UDP du capteur joignable | Inondation, datagrammes géants | Perte de visibilité, CPU | Visibilité | Coût linéaire du décodeur (test 64 Ko), tampon borné (~2,3 Ko d'attente max), limites CPU/mémoire Compose | Pas de filtrage d'émetteur, pas de limite de débit | N'accepter que l'IP du routeur (`--allow-from`), pare-feu hôte, taille de tampon socket réglable | Compteur de datagrammes/s, écart avec le débit attendu de la flotte | faible (labo) | moyenne | medium |
+| TM-003 | Consommateur lent | SIEM en retard | La sortie bloque la boucle de lecture | Pertes UDP silencieuses | Visibilité | `flush` par bloc (`sensor.py` `_write`) | Lecture et écriture dans le même fil, pas de compteur de pertes | File bornée entre lecture et écriture, compteur de messages abandonnés exposé dans le bilan | Comparer les numéros de séquence MAVLink (`seq`) par émetteur pour mesurer les pertes | moyenne | moyenne | medium |
+| TM-004 | Attaquant sur le lien | Peut émettre | Drapeau de signature + faux bloc ; ou sysid usurpé | Fausse confiance dans `signed` ; attribution erronée | Exactitude des sorties | Documentation explicite de `signed` = présence (`decoder.py` `is_signed`, ADR-0003) | Aucune vérification possible sans clé | Règles phase 2 : ne jamais traiter `signed` comme une preuve ; détecter les ruptures de `seq`, de timestamp de signature et les sysid dupliqués ; vérification optionnelle avec clé dans un composant séparé | Doublons de sysid, sauts de `seq`, timestamps de signature non croissants | haute | haute | high |
+| TM-005 | Erreur ou code malveillant | Modification de `src/chergui/` | Ajout d'un envoi MAVLink | Capteur devenu émetteur | Propriété passive | pymavlink sans sortie (`file=None`), sources en lecture seule, hook de charte (`.claude/hooks/charte-defensive.sh`) | Le hook ne protège que les éditions faites par Claude Code et repose sur un `grep` | Ajouter le même contrôle dans pre-commit (hook local) et un test qui échoue si un module de `src/chergui` appelle `send`/`sendto`/`sendall`/`write` sur une socket | Capture réseau du labo : tout paquet sortant du capteur est une anomalie | faible | haute | medium |
+| TM-006 | Chaîne d'approvisionnement | Paquet ou image compromis | Code malveillant à l'installation ou à l'exécution | Compromission de l'hôte du capteur | Dépendances, hôte | `uv.lock` avec empreintes, `--frozen` dans le `Dockerfile`, hooks pre-commit figés par SHA, sources GitHub tag + SHA vérifiés | Images de base par tag (pas par digest) ; `fastcrc` (natif, un mainteneur) traite chaque trame | Épingler les images par digest ; surveiller pymavlink/fastcrc (Dependabot ou `uv lock --upgrade` revu) ; option sans `fastcrc` (pymavlink a un repli pur Python) à évaluer | Diff de `uv.lock` relu à chaque mise à jour | faible | haute | medium |
+| TM-007 | Contributeur | Accès en écriture au dépôt | Commit d'un secret | Fuite | Dépôt | gitleaks en pre-commit, `.gitignore`, règles de refus de lecture `.env*` | gitleaks local contournable (`--no-verify`) | gitleaks aussi en CI à l'ouverture d'une PR | Alerte de secret scanning GitHub | faible | moyenne | low |
+| TM-008 | Utilisateur local | Labo lancé | Commandes vers les drones simulés via 127.0.0.1:5760 | Faux trafic dans les tests | Exactitude (labo) | Port publié en 127.0.0.1, réseau interne (`lab/compose.yaml`) | Aucune | Laisser tel quel ; ne jamais publier ce port sur 0.0.0.0 | — | faible | faible | low |
+
+## Calibrage de la criticité
+
+- **Critique** : le capteur émet du MAVLink vers une flotte réelle ; exécution de
+  code à distance sur l'hôte du capteur via une trame ; secret de production commité.
+- **Haute** : une classe d'attaque MAVLink entière devient invisible (désynchronisation
+  généralisée) ; une sortie du capteur trompe systématiquement une règle de détection
+  (TM-004) ; dépendance compromise exécutée sur l'hôte.
+- **Moyenne** : pertes de visibilité sous charge ou bruit (TM-002, TM-003) ; un type
+  de message exotique non vu dans un cas particulier.
+- **Basse** : défaut limité au labo (TM-008) ; message d'erreur trompeur ;
+  horodatage de rejeu imprécis.
+
+## Chemins prioritaires pour une revue de sécurité
+
+| Chemin | Pourquoi | Menaces |
+|--------|----------|---------|
+| `src/chergui/decoder.py` | Analyse d'octets hostiles, resynchronisation, sens de `signed` | TM-001, TM-004 |
+| `src/chergui/sources.py` | Seul code réseau ; doit rester en lecture seule | TM-002, TM-005 |
+| `src/chergui/sensor.py` | Couplage lecture/écriture, contre-pression | TM-003 |
+| `uv.lock`, `Dockerfile`, `lab/*/Dockerfile` | Chaîne d'approvisionnement | TM-006 |
+| `.claude/hooks/charte-defensive.sh`, `.pre-commit-config.yaml` | Garde-fous de la charte et des secrets | TM-005, TM-007 |
+
+## Notes d'utilisation
+
+Ce modèle est à revoir à chaque phase : l'arrivée des règles et de Wazuh
+(phase 2) ajoutera une frontière capteur → SIEM et un nouvel actif (les alertes).
+Les hypothèses 1 à 4 n'ont pas encore été validées par le porteur du projet.

@@ -83,3 +83,23 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : `src/chergui/decoder.py` en priorité (logique de resynchronisation) ;
   un message inconnu en toute fin de flux, ou suivi d'octets parasites, est écarté
   (compromis assumé : mieux vaut perdre un message exotique que se laisser aveugler).
+
+## 2026-12-09 — Documentation : démarrage rapide, ADR, modèle de menaces
+
+- **Fait** : README (démarrage rapide vérifié depuis un labo arrêté, exemples de
+  commandes, architecture), ADR-0003 (capteur passif par construction, découpage
+  des trames maison, sens de `signed`), `docs/threat-model.md` (skill
+  security-threat-model : 8 menaces TM-001 à TM-008, frontières, chemins à revoir).
+- **Choix** : le skill demande de valider les hypothèses avant le rapport final ; en
+  mode autonome, je les ai écrites comme « hypothèses non validées » et
+  « questions ouvertes » dans le document, à relire.
+- **Correction d'une erreur du journal** : j'avais attribué les HEARTBEAT rapprochés
+  du démarrage à un chevauchement de conteneurs. Faux : un démarrage à froid les
+  montre aussi, avec des `seq` distincts (0/1, 10/11). C'est ArduPilot qui les émet
+  pendant son initialisation ; le capteur est fidèle. Conséquence pour la phase 2 :
+  détecter un identifiant dupliqué par les incohérences de `seq`, pas par la fréquence.
+- **Constat du modèle de menaces** : `fastcrc` (natif) calcule le CRC de chaque trame
+  reçue, donc sur des octets hostiles ; pymavlink a un repli pur Python.
+- **À relire** : la priorité « high » de TM-004 (`signed` falsifiable) et les
+  recommandations de TM-005 (contrôle de la charte aussi dans pre-commit, pas
+  seulement dans le hook de Claude Code).

@@ -5,7 +5,7 @@
 - [x] Labo : 3 drones simulés en SITL (choix PX4 ou ArduPilot justifié dans une ADR) + routeur MAVLink, lançables avec une seule commande (`./lab/up.sh`)
 - [x] Capteur v0 : écoute passive du flux MAVLink (pymavlink), écrit une ligne JSON par message (horodatage, sysid, compid, type, signé ou non)
 - [x] Tests unitaires du capteur sur des trames enregistrées (pas besoin du labo pour les lancer)
-- [ ] Documentation : démarrage rapide dans le README, ADR des choix, modèle de menaces (docs/threat-model.md)
+- [x] Documentation : démarrage rapide dans le README, ADR des choix, modèle de menaces (docs/threat-model.md)
 
 ## Suivant — Phase 2 : capteur v0.1 (démo entretiens)
 - [ ] Règles : émetteur inconnu, identifiant dupliqué, commande non signée, saut GPS
