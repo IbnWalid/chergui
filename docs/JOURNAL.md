@@ -556,3 +556,18 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   fois la même trame sur le même chemin (routeur → drone4) quand deux extrémités partagent
   le sysid 2. La répétition est réelle sur le réseau, conséquence de l'identifiant
   dupliqué ; la cause exacte dans mavlink-router n'est pas établie. La démo l'annonce.
+
+## 2026-12-09 — v0.5.1 : le compteur CHG-005 « 54 alertes depuis le démarrage »
+
+- **Explication** : la démo comptait toutes les CHG-005 du **fichier** d'alertes. Ce
+  fichier est un volume Docker (`chergui-alerts`) conservé d'un redémarrage du capteur à
+  l'autre ; or le capteur a été redémarré une dizaine de fois dans la journée (`up.sh`
+  reconstruit l'image). À chaque démarrage, chaque liaison (3 drones + jusqu'à 5
+  identités de station sol du banc) reçoit sa première alerte de posture.
+- **Vérifié** : depuis le dernier démarrage (22:03:52), exactement une CHG-005 par liaison
+  (7 liaisons, 7 alertes). Historique complet : 11 par drone, 5 à 10 par station sol, une
+  par démarrage. Nouveau test : 2 liaisons entrelacées pendant 2 h, exactement 2 alertes
+  chacune. La limite est en mémoire : elle vaut « une fois par heure **et par processus** » ;
+  c'est voulu (un redémarrage du capteur refait l'état des lieux) et désormais écrit.
+- **Démo** : le libellé trompeur est remplacé ; le bilan ne compte que les CHG-005 de la
+  démo en cours (7 sur la démo complète, après un redémarrage du capteur).

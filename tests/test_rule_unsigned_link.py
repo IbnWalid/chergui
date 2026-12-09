@@ -72,3 +72,20 @@ def test_mavlink1_frames_are_counted():
 def test_options_are_validated(options):
     with pytest.raises(ConfigError, match="unsigned_link"):
         UnsignedLink(FLEET, options)
+
+
+def test_limit_holds_per_link_over_two_hours_interleaved():
+    """Deux liaisons entrelacées, 2 h de trafic à 4 Hz : exactement une alerte par liaison
+    et par heure (2 chacune), quel que soit l'entrelacement. Le compteur de la démo
+    (« 58 depuis le démarrage ») venait du fichier d'alertes, conservé d'un redémarrage
+    du capteur à l'autre ; la limite, elle, est en mémoire et tient pendant un même
+    processus (journal du 2026-12-09)."""
+    rule = UnsignedLink(FLEET)
+    alerts = []
+    for i in range(2 * 3600 * 8):  # 8 trames par seconde au total, 4 par liaison
+        sysid = 1 + i % 2
+        message = decoded(heartbeat_message(), sysid, 1)
+        at = FIXED_TIME + timedelta(seconds=i / 8)
+        alerts += rule.check(Observation.from_message(message, at))
+    per_link = [a.sysid for a in alerts]
+    assert sorted(per_link) == [1, 1, 2, 2]
