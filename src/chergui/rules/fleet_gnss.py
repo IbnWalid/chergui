@@ -37,6 +37,7 @@ from chergui.rules.base import Observation, Rule
 
 FIX_3D = 3
 UNKNOWN = 0xFFFF
+MAX_VEHICLE_INTERVAL_S = 10.0  # au-delà, l'horloge du drone n'est plus jugée fiable
 FLEET_EMITTER = (0, 0)
 SPOOFING = "spoofing"
 JAMMING = "jamming"
@@ -66,6 +67,7 @@ class _Drone:
     """Dernière mesure GPS d'un drone, ses références et son dernier événement par type."""
 
     at: datetime | None = None
+    time_usec: int = 0  # horloge du drone (GPS_RAW_INT.time_usec)
     lat: float = 0.0
     lon: float = 0.0
     satellites: deque = field(default_factory=lambda: deque(maxlen=120))
@@ -114,7 +116,7 @@ class FleetGnss(Rule):
         lat, lon = m.lat / 1e7, m.lon / 1e7
         hdop = None if m.eph == UNKNOWN else m.eph / 100
         new_kinds = []
-        if drone.at is not None and self._is_jump(drone, lat, lon, obs.received_at):
+        if drone.at is not None and self._is_jump(drone, lat, lon, obs.received_at, m.time_usec):
             north, east = offset_ne(drone.lat, drone.lon, lat, lon)
             drone.events[SPOOFING] = _Event(
                 SPOOFING, obs.received_at, drone.lat, drone.lon, north, east
@@ -122,7 +124,7 @@ class FleetGnss(Rule):
             new_kinds.append(SPOOFING)
         if self._update_degradation(drone, m.satellites_visible, hdop, lat, lon, obs.received_at):
             new_kinds.append(JAMMING)
-        drone.at, drone.lat, drone.lon = obs.received_at, lat, lon
+        drone.at, drone.time_usec, drone.lat, drone.lon = obs.received_at, m.time_usec, lat, lon
         alerts = []
         for kind in new_kinds:
             alert = self._evaluate(obs, kind)
@@ -130,8 +132,18 @@ class FleetGnss(Rule):
                 alerts.append(alert)
         return alerts
 
-    def _is_jump(self, drone: _Drone, lat: float, lon: float, now: datetime) -> bool:
-        elapsed = (now - drone.at).total_seconds()
+    def _is_jump(
+        self, drone: _Drone, lat: float, lon: float, now: datetime, time_usec: int
+    ) -> bool:
+        """Saut si la vitesse implicite dépasse ``jump_speed_mps``.
+
+        Temps écoulé : l'horloge du drone d'abord (juste aussi en lecture de fichier, où
+        tous les messages ont la même heure de réception), l'heure de réception sinon.
+        """
+        vehicle = (time_usec - drone.time_usec) / 1e6
+        elapsed = (
+            vehicle if 0 < vehicle <= MAX_VEHICLE_INTERVAL_S else ((now - drone.at).total_seconds())
+        )
         distance = haversine_m(drone.lat, drone.lon, lat, lon)
         if distance < self.options["min_jump_m"]:
             return False

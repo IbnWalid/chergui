@@ -107,3 +107,19 @@ def test_options_are_validated():
         FleetGnss(FLEET, {"min_drones": 1})
     with pytest.raises(ConfigError):
         FleetGnss(FLEET, {"window_s": 0})
+
+
+def test_formation_flight_replayed_from_a_file_is_not_spoofing():
+    """Fichier : même heure de réception pour tout. Deux drones volent au nord à 25 m/s,
+    GPS à 1 Hz : 25 m par mesure, même direction. L'horloge du drone (time_usec) dit
+    1 s entre deux mesures : 25 m/s, vol normal, pas un saut."""
+    rule = FleetGnss(FLEET)
+    alerts = []
+    for i in range(30):
+        for sysid in (1, 2):
+            lat, lon = HOMES[sysid]
+            message = gps(lat + 25 * i / DEG_M, lon)
+            message.time_usec = i * 1_000_000
+            obs = Observation.from_message(decoded(message, sysid, 1), FIXED_TIME)
+            alerts += rule.check(obs)
+    assert alerts == []

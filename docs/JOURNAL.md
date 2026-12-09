@@ -431,3 +431,15 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   un nœud seul (clusterd arrêté), ce qui masquait le `grep` sous `pipefail`.
 - **À relire** : les libellés Wazuh ; `samples.txt` contient une alerte d'avant A1 (sans
   `rule.category`), gardée exprès pour la compatibilité.
+
+## 2026-12-09 — Revue avant la v0.5 : CHG-008 et l'analyse de fichiers
+
+- **Trouvé** (revue du diff de la phase 3) : CHG-008 mesurait le temps entre deux positions
+  avec la seule heure de réception. En lecture de fichier, tous les messages ont la même
+  heure : deux drones en formation (25 m/s, GPS à 1 Hz) auraient produit un faux
+  « leurrage ». Prouvé par un test qui échouait.
+- **Corrigé** : horloge du drone (`GPS_RAW_INT.time_usec`) d'abord, comme CHG-004 avec
+  `time_boot_ms` ; heure de réception en repli. Scénarios 4 et 7 rejoués en direct.
+- **Limite restante, notée** : en lecture de fichier, CHG-007 ne peut pas mesurer une
+  durée (`hold_s`) et reste muet ; l'analyse hors ligne de CHG-007 demanderait
+  l'horodatage des messages (format d'enregistrement à faire évoluer).
