@@ -4,6 +4,7 @@
 # (MAVProxy), contre les drones SIMULÉS du réseau interne du labo. Aucun outil
 # d'attaque, aucune cible réelle (charte du projet).
 set -euo pipefail
+export COMPOSE_IGNORE_ORPHANS=True
 
 LAB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE=(docker compose -f "$LAB/compose.yaml")

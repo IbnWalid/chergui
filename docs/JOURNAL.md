@@ -251,3 +251,15 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   `./lab/wazuh/check.sh` après un scénario, et vérifier le tableau de bord. Case non cochée.
 - **À relire** : `init.sh` (aucun secret affiché ? génération des certificats), les DN dans
   `wazuh.indexer.yml`, le choix fichier plutôt que syslog réseau (ADR-0006).
+
+## 2026-12-09 — Démo (`./lab/demo.sh`)
+
+- **Fait** : `lab/demo.sh` démarre le labo s'il ne tourne pas, mesure une ligne de base
+  (10 s, 0 alerte attendue), enchaîne les 4 scénarios (`--pause N` entre deux), puis lance
+  `lab/wazuh/check.sh` si Wazuh tourne ; code de sortie ≠ 0 si une règle n'est pas détectée.
+  Section « Démo » dans le README.
+- **Vérifié** : démo complète en 2 min 18 s, 4/4 règles détectées, ligne de base à 0.
+- **Choix** : `COMPOSE_IGNORE_ORPHANS` dans `lib.sh` (les services de profil ne sont pas des
+  orphelins) ; `lab/down.sh` arrête tous les profils (`--profile '*'`).
+- **À relire** : la partie Wazuh de la démo n'a pas pu être exécutée (Wazuh non lancé, voir
+  tâche 9).

@@ -59,6 +59,35 @@ Wazuh (SIEM) à côté du labo : `./lab/wazuh/up.sh`, puis <https://127.0.0.1:84
 
 Arrêter le labo : `./lab/down.sh`.
 
+## Démo
+
+```bash
+./lab/demo.sh                 # démarre le labo si besoin, puis les 4 scénarios (≈ 2 min 30)
+./lab/wazuh/up.sh && ./lab/demo.sh   # idem, et vérifie l'arrivée des alertes dans Wazuh
+```
+
+La démo mesure d'abord une **ligne de base** (10 s de trafic normal : 0 alerte
+attendue), puis provoque une anomalie par règle, **uniquement par configuration
+du simulateur ou avec la station sol standard** (détails : [lab/scenarios/](lab/scenarios/README.md)) :
+
+| Scénario | Anomalie provoquée | Alerte |
+|---|---|---|
+| 1 | un 4e drone simulé démarre avec le sysid 2, déjà pris | CHG-002 identifiant dupliqué (niveau 12) |
+| 2 | une station sol MAVProxy au sysid 200, absent de la liste blanche | CHG-001 émetteur inconnu (niveau 10) |
+| 3 | la station sol officielle envoie `mode GUIDED` sans signature | CHG-003 commande non signée (niveau 8) |
+| 4 | glitch GPS du simulateur (`SIM_GPS1_GLTCH_X`, ≈ 1,1 km) | CHG-004 saut GPS (niveau 10) |
+
+Extrait de sortie :
+
+```text
+▶ Scénario 1 : un 4e drone simulé reprend le sysid 2
+  [CHG-002 · niveau 12] Identifiant dupliqué probable : sysid 2, compid 1, 5 incohérences de numéros de séquence en 10 s
+✔ CHG-002 détectée
+```
+
+Dans Wazuh (<https://127.0.0.1:8443>, menu Threat Hunting), filtre `rule.groups: chergui`.
+Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commenter en direct.
+
 ## Architecture
 
 ```text
