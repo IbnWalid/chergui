@@ -1,0 +1,84 @@
+"""Base commune des règles de détection : observation en entrée, alertes en sortie."""
+
+from abc import ABC, abstractmethod
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, ClassVar
+
+from pymavlink.dialects.v20 import ardupilotmega as mavlink
+
+from chergui.alerts import Alert
+from chergui.config import FleetConfig, take_options
+from chergui.decoder import has_signature
+
+
+@dataclass(frozen=True)
+class Observation:
+    """Un message reçu, avec les métadonnées utiles aux règles."""
+
+    message: mavlink.MAVLink_message
+    received_at: datetime
+    sysid: int
+    compid: int
+    type: str
+    seq: int
+    signature_present: bool
+
+    @classmethod
+    def from_message(cls, message: mavlink.MAVLink_message, received_at: datetime) -> "Observation":
+        """Construit une observation à partir d'un message décodé."""
+        header = message.get_header()
+        return cls(
+            message=message,
+            received_at=received_at,
+            sysid=header.srcSystem,
+            compid=header.srcComponent,
+            type=message.get_type(),
+            seq=header.seq,
+            signature_present=has_signature(message),
+        )
+
+
+class Rule(ABC):
+    """Règle de détection : observe les messages un par un, n'agit jamais sur le réseau.
+
+    Une sous-classe définit ``id``, ``name``, ``level`` (échelle Wazuh 0-15),
+    ``OPTIONS`` (schéma ``nom → (type, défaut)``) et ``check``.
+    """
+
+    id: ClassVar[str]
+    name: ClassVar[str]
+    level: ClassVar[int]
+    OPTIONS: ClassVar[Mapping[str, tuple[type, Any]]] = {}
+
+    def __init__(self, fleet: FleetConfig, options: Mapping[str, Any] | None = None) -> None:
+        """Mémorise la flotte et valide les options de la règle."""
+        self.fleet = fleet
+        schema = {"enabled": (bool, True), **self.OPTIONS}
+        self.options = take_options(options or {}, schema, f"rules.{self.name}")
+
+    @property
+    def enabled(self) -> bool:
+        """Indique si la règle est active (option ``enabled``, vraie par défaut)."""
+        return self.options["enabled"]
+
+    @abstractmethod
+    def check(self, obs: Observation) -> list[Alert]:
+        """Examine une observation et renvoie les alertes éventuelles."""
+
+    def alert(
+        self, obs: Observation, description: str, evidence: dict[str, Any], dedup_key: str = ""
+    ) -> Alert:
+        """Fabrique une alerte de cette règle pour l'émetteur de l'observation."""
+        return Alert(
+            rule_id=self.id,
+            rule_name=self.name,
+            level=self.level,
+            description=description,
+            sysid=obs.sysid,
+            compid=obs.compid,
+            timestamp=obs.received_at,
+            evidence=evidence,
+            dedup_key=dedup_key,
+        )

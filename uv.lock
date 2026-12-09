@@ -184,6 +184,7 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "pymavlink" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -196,7 +197,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pymavlink", specifier = ">=2.4.50" }]
+requires-dist = [
+    { name = "pymavlink", specifier = ">=2.4.50" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
+]
 
 [package.metadata.requires-dev]
 dev = [

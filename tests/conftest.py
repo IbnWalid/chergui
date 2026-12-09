@@ -51,3 +51,27 @@ def make_heartbeat_v1(sysid: int = 1, compid: int = 1) -> bytes:
 def fixed_clock():
     """Horloge de test qui renvoie toujours le même instant."""
     return lambda: FIXED_TIME
+
+
+def pack(message, sysid: int = 1, compid: int = 1, *, seq: int = 0, signed: bool = False) -> bytes:
+    """Encode un message pymavlink quelconque en trame MAVLink2 (en mémoire)."""
+    packer = mavlink.MAVLink(None, srcSystem=sysid, srcComponent=compid)
+    packer.seq = seq
+    if signed:
+        packer.signing.secret_key = bytes(32)  # clé factice
+        packer.signing.sign_outgoing = True
+        packer.signing.timestamp = 1
+    return message.pack(packer)
+
+
+def decoded(message, sysid: int = 1, compid: int = 1, *, seq: int = 0, signed: bool = False):
+    """Encode puis décode un message : renvoie l'objet tel que le capteur le voit."""
+    from chergui.decoder import FrameDecoder
+
+    (result,) = FrameDecoder().feed(pack(message, sysid, compid, seq=seq, signed=signed))
+    return result
+
+
+def heartbeat_message():
+    """Message HEARTBEAT d'un quadricoptère ArduPilot."""
+    return mavlink.MAVLink_heartbeat_message(2, 3, 0, 0, 4, 3)

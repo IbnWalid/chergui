@@ -9,3 +9,4 @@ options, décision, conséquences. Une ADR acceptée n'est pas réécrite : on e
 | [0001](0001-simulateur-ardupilot-sitl.md) | ArduPilot SITL (et non PX4) pour le labo | accepté |
 | [0002](0002-routeur-mavlink-et-reseau-du-labo.md) | mavlink-router et réseau Docker isolé | accepté |
 | [0003](0003-conception-du-capteur-passif.md) | Capteur passif par construction, découpage des trames maison | accepté |
+| [0004](0004-moteur-de-regles.md) | Moteur de règles en mémoire, alertes JSON Lines, flotte en YAML | accepté |

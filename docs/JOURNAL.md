@@ -142,3 +142,20 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : une trame signée tronquée est restituée avec `signature_present: true`
   alors que sa signature manque ; c'est un indice d'anomalie à exploiter dans une
   règle future (non fait).
+
+## 2026-12-09 — Moteur de règles et format d'alerte
+
+- **Fait** : `chergui watch --source … --config flotte.yaml [--alerts-file …]` ; `alerts.py`
+  (format JSON, `docs/alert-format.md`), `config.py` (flotte YAML, liste blanche sysid →
+  compids, `lab/fleet.yaml`), `rules/` (classe `Rule`, registre `RULES`), `engine.py`
+  (anti-répétition `cooldown_s` avec `evidence.suppressed`, isolation des règles en erreur).
+- **Choix** (ADR-0004) : règles dans le capteur plutôt que dans Wazuh (règles à état,
+  volume) ; validation stricte du YAML (clé ou règle inconnue = erreur) ; `safe_load`
+  uniquement (testé contre `!!python/object`) ; niveaux sur l'échelle Wazuh 0-15.
+  `description` au premier niveau (comme demandé), plus `rule.name`, `sensor`, `format_version`.
+- **Dépendance** : PyYAML 6.0.4 passe en dépendance d'exécution (MIT ; déjà verrouillé
+  via pre-commit). Alternative : TOML via `tomllib` (sans dépendance), écartée car le
+  YAML est demandé et habituel côté SOC.
+- **À relire** : en rejeu de fichier, un bloc de 64 Ko partage un horodatage, donc
+  l'anti-répétition y est plus agressive qu'en direct ; une répétition non suivie
+  d'une nouvelle alerte n'apparaît que dans le bilan du capteur.

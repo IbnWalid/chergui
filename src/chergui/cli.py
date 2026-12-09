@@ -1,12 +1,24 @@
-"""Point d'entrée en ligne de commande de Chergui."""
+"""Point d'entrée en ligne de commande de Chergui.
+
+- ``chergui listen --source …`` : journal du trafic, une ligne JSON par message.
+- ``chergui watch --source … --config flotte.yaml`` : règles de détection,
+  une ligne JSON par alerte (stdout, et en option un fichier lu par Wazuh).
+"""
 
 import argparse
+import contextlib
 import os
 import sys
+from collections.abc import Callable
 
 from chergui import __version__
-from chergui.sensor import SensorStats, run
+from chergui.config import ConfigError, load_config
+from chergui.engine import RuleEngine
+from chergui.rules import build_rules
+from chergui.sensor import SensorStats, run, watch
 from chergui.sources import iter_chunks, parse_source
+
+SOURCE_HELP = "udp:HÔTE:PORT, tcp:HÔTE:PORT ou file:CHEMIN (ex. udp:0.0.0.0:14560)"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -21,24 +33,28 @@ def build_parser() -> argparse.ArgumentParser:
         "listen",
         help="écoute passivement un flux MAVLink et écrit une ligne JSON par message",
     )
-    listen.add_argument(
-        "--source",
-        required=True,
-        help="udp:HÔTE:PORT, tcp:HÔTE:PORT ou file:CHEMIN (ex. udp:0.0.0.0:14560)",
+    listen.add_argument("--source", required=True, help=SOURCE_HELP)
+    watch_cmd = commands.add_parser(
+        "watch",
+        help="applique les règles de détection et écrit une ligne JSON par alerte",
+    )
+    watch_cmd.add_argument("--source", required=True, help=SOURCE_HELP)
+    watch_cmd.add_argument("--config", required=True, help="fichier YAML de la flotte")
+    watch_cmd.add_argument(
+        "--alerts-file", help="fichier où ajouter aussi les alertes (ex. lu par Wazuh)"
     )
     return parser
 
 
-def _listen(source: str) -> int:
-    """Lance l'écoute ; les messages vont sur stdout, le bilan sur stderr."""
+def _execute(source: str, loop: Callable[..., SensorStats], stats: SensorStats) -> int:
+    """Ouvre la source, lance la boucle et traduit les erreurs en codes de sortie."""
     try:
         spec = parse_source(source)
     except ValueError as error:
         print(f"chergui : {error}", file=sys.stderr)
         return 2
-    stats = SensorStats()
     try:
-        run(iter_chunks(spec), sys.stdout, stats=stats)
+        loop(iter_chunks(spec), stats)
     except KeyboardInterrupt:
         pass
     except BrokenPipeError:
@@ -53,11 +69,51 @@ def _listen(source: str) -> int:
     except OSError as error:
         print(f"chergui : source inaccessible ({error})", file=sys.stderr)
         return 1
-    print(
-        f"chergui : {stats.messages} messages, {stats.bad_frames} fragments invalides",
-        file=sys.stderr,
-    )
     return 0
+
+
+def _listen(source: str) -> int:
+    """Commande ``listen`` : les messages vont sur stdout, le bilan sur stderr."""
+    stats = SensorStats()
+    code = _execute(source, lambda chunks, st: run(chunks, sys.stdout, stats=st), stats)
+    if code == 0:
+        print(
+            f"chergui : {stats.messages} messages, {stats.bad_frames} fragments invalides",
+            file=sys.stderr,
+        )
+    return code
+
+
+def _watch(source: str, config_path: str, alerts_file: str | None) -> int:
+    """Commande ``watch`` : les alertes vont sur stdout (et dans le fichier demandé)."""
+    try:
+        engine = _build_engine(config_path)
+    except ConfigError as error:
+        print(f"chergui : configuration invalide : {error}", file=sys.stderr)
+        return 2
+    stats = SensorStats()
+    with contextlib.ExitStack() as stack:
+        outputs = [sys.stdout]
+        if alerts_file:
+            try:
+                outputs.append(stack.enter_context(open(alerts_file, "a", encoding="utf-8")))
+            except OSError as error:
+                print(f"chergui : fichier d'alertes inaccessible ({error})", file=sys.stderr)
+                return 1
+        code = _execute(source, lambda chunks, st: watch(chunks, engine, outputs, stats=st), stats)
+    if code == 0:
+        print(
+            f"chergui : {stats.messages} messages, {stats.alerts} alertes "
+            f"({engine.stats.suppressed} répétitions tues), {stats.bad_frames} fragments invalides",
+            file=sys.stderr,
+        )
+    return code
+
+
+def _build_engine(config_path: str) -> RuleEngine:
+    """Charge la configuration et prépare le moteur de règles."""
+    fleet = load_config(config_path)
+    return RuleEngine(build_rules(fleet), fleet.cooldown_s)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,5 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "listen":
         return _listen(args.source)
+    if args.command == "watch":
+        return _watch(args.source, args.config, args.alerts_file)
     parser.print_help()
     return 0

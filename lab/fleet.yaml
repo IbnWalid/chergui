@@ -1,0 +1,15 @@
+# Configuration de la flotte du labo, lue par « chergui watch --config ».
+# Liste blanche : seuls ces couples (sysid, compid) sont des émetteurs légitimes.
+allowed_emitters:
+  - {name: drone1, sysid: 1, compids: [1]}
+  - {name: drone2, sysid: 2, compids: [1]}
+  - {name: drone3, sysid: 3, compids: [1]}
+  # Station sol officielle du labo (MAVProxy, voir les scénarios).
+  - {name: station-sol, sysid: 255, compids: [190, 230]}
+
+alerts:
+  # Une même alerte (règle + émetteur) au plus une fois par minute ;
+  # les répétitions sont comptées dans evidence.suppressed.
+  cooldown_s: 60
+
+rules: {}

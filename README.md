@@ -44,6 +44,9 @@ uv run chergui listen --source tcp:127.0.0.1:5760                     # flux du 
 uv run chergui listen --source udp:0.0.0.0:14560                      # flux poussé en UDP
 uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin   # rejeu d'un enregistrement
 uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin | jq -r .type | sort | uniq -c
+
+# Détection : règles appliquées au flux, une alerte JSON par ligne (docs/alert-format.md)
+uv run chergui watch --source tcp:127.0.0.1:5760 --config lab/fleet.yaml
 ```
 
 Arrêter le labo : `./lab/down.sh`.
@@ -61,10 +64,13 @@ Arrêter le labo : `./lab/down.sh`.
 |--------|------|
 | `src/chergui/sources.py` | Sources UDP / TCP / fichier, en lecture seule |
 | `src/chergui/decoder.py` | Découpage des trames, resynchronisation, conversion en JSON |
-| `src/chergui/sensor.py` | Boucle : octets → messages → lignes JSON |
+| `src/chergui/sensor.py` | Boucles : octets → messages → lignes JSON (`listen`) ou alertes (`watch`) |
+| `src/chergui/rules/`, `engine.py` | Règles de détection et moteur (anti-répétition) |
+| `src/chergui/config.py`, `alerts.py` | Flotte en YAML (liste blanche), format des alertes |
 | `lab/` | Labo Docker : ArduCopter SITL, mavlink-router, capteur |
 
 Documentation : [décisions d'architecture](docs/adr/README.md),
+[format des alertes](docs/alert-format.md),
 [modèle de menaces](docs/threat-model.md), [journal](docs/JOURNAL.md).
 
 ## Charte : 100 % défensif

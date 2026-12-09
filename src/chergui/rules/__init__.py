@@ -1,0 +1,23 @@
+"""Règles de détection de Chergui et leur registre.
+
+Chaque règle est déclarée dans ``RULES`` sous son nom de configuration
+(section ``rules.<nom>`` du fichier YAML). Une section au nom inconnu est
+refusée : une faute de frappe ne doit pas laisser une règle mal réglée.
+"""
+
+from chergui.config import ConfigError, FleetConfig
+from chergui.rules.base import Observation, Rule
+
+RULES: dict[str, type[Rule]] = {}
+
+
+def build_rules(fleet: FleetConfig) -> list[Rule]:
+    """Instancie les règles actives à partir de la configuration."""
+    unknown = sorted(set(fleet.rules) - set(RULES))
+    if unknown:
+        raise ConfigError(f"rules : règle(s) inconnue(s) {unknown} ; connues : {sorted(RULES)}")
+    rules = [cls(fleet, fleet.rules.get(name)) for name, cls in RULES.items()]
+    return [rule for rule in rules if rule.enabled]
+
+
+__all__ = ["RULES", "Observation", "Rule", "build_rules"]
