@@ -487,3 +487,12 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **Tests** : 7 nouveaux (fichier, rafales du routeur, redémarrage, repli, bout en bout
   avec des trames encodées lues par `watch`) ; 5 échouaient avec l'ancienne version.
 - **À relire** : la limite « trames forgées avec une horloge en arrière » (ADR-0008).
+
+## 2026-12-09 — v0.5.1 : version écrite à un seul endroit
+
+- **Fait** : `chergui.__version__` est lue par `importlib.metadata.version("chergui")` ;
+  seule `pyproject.toml` porte le numéro. Repli `0+inconnue` si le code tourne sans
+  être installé (copie brute de `src/`). Test : la version vaut celle de `pyproject.toml`
+  et n'est plus écrite dans `__init__.py`.
+- **Choix** : pas de dépendance (`importlib.metadata` est dans la bibliothèque standard) ;
+  `uv sync` et l'image Docker installent le projet, les métadonnées sont donc présentes.
