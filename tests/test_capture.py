@@ -7,7 +7,7 @@ import pytest
 from conftest import FIXED_TIME, make_heartbeat
 
 from chergui.sensor import Deduplicator, SensorStats, iter_messages
-from chergui.sources import SourceSpec, parse_ports, parse_source, udp_payload
+from chergui.sources import Datagram, SourceSpec, parse_ports, parse_source, udp_payload
 
 PORTS = frozenset({14551, 14552})
 
@@ -87,31 +87,95 @@ def test_udp_payload_never_reads_past_ip_total_length():
     assert udp_payload(packet, PORTS) == b"abc"
 
 
+DRONE1 = ("172.28.0.21", 40001)
+DRONE2 = ("172.28.0.22", 40002)
+DRONE3 = ("172.28.0.23", 40003)
+ROUTER1 = ("172.28.0.10", 14551)
+ROUTER2 = ("172.28.0.10", 14552)
+ROUTER3 = ("172.28.0.10", 14553)
+
+
 def test_deduplicator_window():
     dedup = Deduplicator(window_s=2)
     frame = make_heartbeat()
-    assert not dedup.is_duplicate(frame, FIXED_TIME)
-    assert dedup.is_duplicate(frame, FIXED_TIME + timedelta(seconds=1))
-    assert not dedup.is_duplicate(frame, FIXED_TIME + timedelta(seconds=3.5))
+    assert dedup.classify(frame, FIXED_TIME) is None
+    assert dedup.classify(frame, FIXED_TIME + timedelta(seconds=1)) == "abnormal"
+    assert dedup.classify(frame, FIXED_TIME + timedelta(seconds=3.5)) is None
 
 
 def test_deduplicator_is_bounded():
     dedup = Deduplicator(window_s=60, max_entries=10)
     for i in range(50):
-        dedup.is_duplicate(bytes([i]), FIXED_TIME)
+        dedup.classify(bytes([i]), FIXED_TIME)
     assert len(dedup._seen) == 10
 
 
-def test_iter_messages_drops_router_copies_but_keeps_distinct_frames(fixed_clock):
-    """Un HEARTBEAT recopié vers 3 drones est capturé 3 fois : on n'en garde qu'un."""
-    first, second = make_heartbeat(255), make_heartbeat(1)
+def test_router_fan_out_is_expected():
+    """drone1 → routeur, puis routeur → drone2 et drone3 : recopies normales."""
+    dedup = Deduplicator(window_s=2)
+    frame = make_heartbeat()
+    assert dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1)) is None
+    assert dedup.classify(frame, FIXED_TIME, (ROUTER2, DRONE2)) == "expected"
+    assert dedup.classify(frame, FIXED_TIME, (ROUTER3, DRONE3)) == "expected"
+
+
+def test_same_path_twice_is_abnormal():
+    dedup = Deduplicator(window_s=2)
+    frame = make_heartbeat()
+    dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1))
+    assert dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1)) == "abnormal"
+    dedup.classify(frame, FIXED_TIME, (ROUTER2, DRONE2))
+    assert dedup.classify(frame, FIXED_TIME, (ROUTER2, DRONE2)) == "abnormal"
+
+
+def test_same_frame_from_a_third_party_is_abnormal():
+    """drone3 renvoie au routeur une trame de drone1 : rejeu par un tiers."""
+    dedup = Deduplicator(window_s=2)
+    frame = make_heartbeat()
+    dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1))
+    assert dedup.classify(frame, FIXED_TIME, (DRONE3, ROUTER3)) == "abnormal"
+
+
+def test_iter_messages_counts_copies_and_yields_abnormal_repeats(fixed_clock):
+    frame, other = make_heartbeat(1), make_heartbeat(2)
+    chunks = [
+        Datagram(frame, (DRONE1, ROUTER1)),
+        Datagram(frame, (ROUTER2, DRONE2)),  # recopie attendue : écartée
+        Datagram(other, (DRONE2, ROUTER2)),
+        Datagram(frame, (DRONE1, ROUTER1)),  # même chemin : répétition anormale
+    ]
     stats = SensorStats()
-    chunks = [first, first, first, second, first]
-    kept = list(iter_messages(chunks, fixed_clock, stats, dedup_window_s=2))
-    assert [m.get_srcSystem() for m, _ in kept] == [255, 1]
-    assert (stats.messages, stats.duplicates) == (2, 3)
+    items = list(iter_messages(chunks, fixed_clock, stats, dedup_window_s=2))
+    assert [(i.message.get_srcSystem(), i.repeat_of is not None) for i in items] == [
+        (1, False),
+        (2, False),
+        (1, True),
+    ]
+    assert (stats.messages, stats.expected_copies, stats.abnormal_repeats) == (2, 1, 1)
+    assert stats.duplicates == 2
+
+
+def test_iter_messages_without_flow_treats_repeats_as_abnormal(fixed_clock):
+    frame = make_heartbeat()
+    stats = SensorStats()
+    items = list(iter_messages([frame, frame, frame], fixed_clock, stats, dedup_window_s=2))
+    assert [i.repeat_of is not None for i in items] == [False, True, True]
+    assert stats.abnormal_repeats == 2
 
 
 def test_iter_messages_without_dedup_keeps_everything(fixed_clock):
     frame = make_heartbeat()
     assert len(list(iter_messages([frame, frame], fixed_clock))) == 2
+
+
+def test_captured_payload_carries_its_flow():
+    datagram = udp_payload(ipv4_udp(make_heartbeat(), src_port=14551, dst_port=40000), PORTS)
+    assert datagram.flow == (("172.28.0.10", 14551), ("172.28.0.21", 40000))
+
+
+def test_cli_warns_when_capture_runs_without_dedup(monkeypatch, capsys):
+    from chergui.cli import main
+
+    monkeypatch.setattr("chergui.cli.iter_chunks", lambda spec, on_open: iter(()))
+    assert main(["listen", "--source", "capture:any:14550"]) == 0
+    assert "sans --dedup-window" in capsys.readouterr().err

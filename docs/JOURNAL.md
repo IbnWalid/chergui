@@ -304,3 +304,25 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   (le noyau ignore alors les capacités de fichier).
 - **À relire** : risque résiduel documenté : le descripteur de capture ouvert peut encore
   émettre ; seule une sonde sans chemin de retour l'exclut.
+
+## 2026-12-09 — A3 : dédoublonnage et rejeu (CHG-006)
+
+- **Fait** : la source `capture:` attache le chemin (IP:port source → destination) à chaque
+  datagramme (`Datagram`, sous-classe de `bytes`) ; `Deduplicator.classify` distingue
+  recopie **attendue** (chemin nouveau, émis depuis l'IP du relais ou de l'émetteur) et
+  répétition **anormale** (chemin déjà vu, tiers, ou source sans chemin) ; compteurs dans le
+  bilan ; répétitions anormales transmises aux seules règles `sees_repeats`. CHG-006
+  `replay` : répétition anormale (10, 12 si signée) et horodatage de signature non croissant
+  par flux (sysid, compid, link_id) (12). Avertissement si `capture:` sans `--dedup-window`.
+  TM-011 (angles morts), docs/alert-format.md.
+- **Vérifié** : labo réel, 15 s : 4 694 messages, 9 388 recopies attendues (exactement 2 par
+  trame : routeur → 2 autres drones), 0 répétition anormale ; démo 4/4, ligne de base 0.
+  Tests sur trames enregistrées : segment de l'enregistrement du labo réinséré 1 s plus tard
+  (20/20 détectées, 0 sur l'original) ; `tests/data/signed_replay.bin` (fabriqué par
+  `make_signed_replay.py`, clé factice) : rejeu détecté de bout en bout par `chergui watch`.
+- **Débogage** : premier test d'éventail en échec : le routeur répond depuis un port par
+  liaison (14551, 14552…) ; le relais est reconnu à son IP, pas à son couple IP:port.
+- **Choix** : flux de signature = (sysid, compid, link_id), comme la spécification MAVLink
+  (la consigne disait link_id/sysid ; le compid en plus évite de mêler deux composants).
+- **À relire** : l'heuristique « attendue / anormale » suppose un routeur unique par segment ;
+  angles morts dans TM-011 (rejeu non signé hors fenêtre).

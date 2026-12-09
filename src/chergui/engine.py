@@ -41,11 +41,22 @@ class RuleEngine:
         self.stats = EngineStats()
         self._errors = errors
 
-    def process(self, message: mavlink.MAVLink_message, received_at: datetime) -> list[Alert]:
-        """Évalue un message et renvoie les alertes à émettre."""
-        obs = Observation.from_message(message, received_at)
+    def process(
+        self,
+        message: mavlink.MAVLink_message,
+        received_at: datetime,
+        repeat_of: datetime | None = None,
+    ) -> list[Alert]:
+        """Évalue un message et renvoie les alertes à émettre.
+
+        ``repeat_of`` : le message répète à l'identique une trame vue à cette heure
+        (dédoublonnage) ; seules les règles ``sees_repeats`` l'examinent.
+        """
+        obs = Observation.from_message(message, received_at, repeat_of)
         emitted = []
         for rule in self.rules:
+            if repeat_of is not None and not rule.sees_repeats:
+                continue
             try:
                 alerts = rule.check(obs)
             except Exception as error:

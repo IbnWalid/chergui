@@ -73,6 +73,13 @@ def _execute(args: argparse.Namespace, loop: Loop, stats: SensorStats) -> int:
         print(f"chergui : {error}", file=sys.stderr)
         return 2
 
+    if spec.scheme == "capture" and args.dedup_window <= 0:
+        print(
+            "chergui : attention, capture sans --dedup-window : chaque recopie du routeur "
+            "sera vue comme une trame distincte (fausses alertes CHG-002 et CHG-006)",
+            file=sys.stderr,
+        )
+
     def on_open() -> None:
         if user is not None:
             drop_privileges(*user)
@@ -143,7 +150,8 @@ def _watch(args: argparse.Namespace) -> int:
         print(
             f"chergui : {stats.messages} messages, {stats.alerts} alertes "
             f"({engine.stats.suppressed} répétitions tues), "
-            f"{stats.bad_frames} fragments invalides, {stats.duplicates} doublons écartés",
+            f"{stats.bad_frames} fragments invalides, {stats.expected_copies} recopies "
+            f"attendues écartées, {stats.abnormal_repeats} répétitions anormales",
             file=sys.stderr,
         )
     return code

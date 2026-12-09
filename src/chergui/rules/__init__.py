@@ -9,6 +9,7 @@ from chergui.config import ConfigError, FleetConfig
 from chergui.rules.base import Observation, Rule
 from chergui.rules.duplicate_id import DuplicateId
 from chergui.rules.gps_jump import GpsJump
+from chergui.rules.replay import Replay
 from chergui.rules.unknown_emitter import UnknownEmitter
 from chergui.rules.unsigned_command import UnsignedCommand
 from chergui.rules.unsigned_link import UnsignedLink
@@ -19,6 +20,7 @@ RULES: dict[str, type[Rule]] = {
     UnsignedCommand.name: UnsignedCommand,
     GpsJump.name: GpsJump,
     UnsignedLink.name: UnsignedLink,
+    Replay.name: Replay,
 }
 
 

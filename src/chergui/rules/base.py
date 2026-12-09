@@ -24,9 +24,17 @@ class Observation:
     type: str
     seq: int
     signature_present: bool
+    # Répétition anormale d'une trame déjà vue (heure de la première apparition),
+    # transmise aux seules règles qui le demandent (``sees_repeats``).
+    repeat_of: datetime | None = None
 
     @classmethod
-    def from_message(cls, message: mavlink.MAVLink_message, received_at: datetime) -> "Observation":
+    def from_message(
+        cls,
+        message: mavlink.MAVLink_message,
+        received_at: datetime,
+        repeat_of: datetime | None = None,
+    ) -> "Observation":
         """Construit une observation à partir d'un message décodé."""
         header = message.get_header()
         return cls(
@@ -37,6 +45,7 @@ class Observation:
             type=message.get_type(),
             seq=header.seq,
             signature_present=has_signature(message),
+            repeat_of=repeat_of,
         )
 
 
@@ -51,6 +60,9 @@ class Rule(ABC):
     name: ClassVar[str]
     level: ClassVar[int]
     category: ClassVar[str] = "detection"
+    # Une règle ne voit les répétitions anormales que si elle le demande : les
+    # autres compteraient deux fois la même trame (ex. CHG-002 sur ``seq``).
+    sees_repeats: ClassVar[bool] = False
     OPTIONS: ClassVar[Mapping[str, tuple[type, Any]]] = {}
 
     def __init__(self, fleet: FleetConfig, options: Mapping[str, Any] | None = None) -> None:

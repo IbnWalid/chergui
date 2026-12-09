@@ -221,6 +221,29 @@ def has_signature(message: mavlink.MAVLink_message) -> bool:
     return bool(message.get_header().incompat_flags & SIGNED_FLAG)
 
 
+HEADER_LEN_V2 = 10
+CRC_LEN = 2
+SIGNATURE_LEN = 13
+
+
+def signature_info(message: mavlink.MAVLink_message) -> tuple[int, int] | None:
+    """Renvoie ``(link_id, horodatage)`` du bloc de signature, ou ``None`` s'il manque.
+
+    Bloc MAVLink2 de 13 octets : ``link_id`` (1), horodatage (6, petit-boutiste,
+    unités de 10 µs depuis le 1er janvier 2015), signature (6). La signature
+    elle-même n'est pas vérifiable sans la clé ; l'horodatage, si : il doit
+    croître pour chaque flux (sysid, compid, link_id). Une trame dont le bloc est
+    absent ou tronqué renvoie ``None``.
+    """
+    if not has_signature(message):
+        return None
+    buffer = message.get_msgbuf()
+    if len(buffer) != HEADER_LEN_V2 + message.get_header().mlen + CRC_LEN + SIGNATURE_LEN:
+        return None
+    block = buffer[-SIGNATURE_LEN:]
+    return block[0], int.from_bytes(block[1:7], "little")
+
+
 def mavlink_version(message: mavlink.MAVLink_message) -> int:
     """Renvoie 1 ou 2 selon le marqueur de début de la trame reçue.
 

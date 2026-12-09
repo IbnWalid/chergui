@@ -15,6 +15,7 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 from chergui.decoder import FrameDecoder, to_record
 from chergui.engine import RuleEngine
+from chergui.sources import Flow
 
 
 def utc_now() -> datetime:
@@ -29,37 +30,92 @@ class SensorStats:
     messages: int = 0
     bad_frames: int = 0
     alerts: int = 0
-    duplicates: int = 0
+    # Copies écartées par le dédoublonnage : recopies normales du routeur, et
+    # répétitions anormales (même chemin deux fois, ou autre émetteur).
+    expected_copies: int = 0
+    abnormal_repeats: int = 0
+
+    @property
+    def duplicates(self) -> int:
+        """Total des copies écartées (attendues + anormales)."""
+        return self.expected_copies + self.abnormal_repeats
+
+
+EXPECTED = "expected"
+ABNORMAL = "abnormal"
+
+
+@dataclass
+class _Sighting:
+    """Première apparition d'une trame et chemins par lesquels elle est passée."""
+
+    first_seen: datetime
+    first_flow: Flow | None
+    flows: set
 
 
 class Deduplicator:
-    """Écarte les trames identiques (octet pour octet) vues il y a moins de ``window_s``.
+    """Classe les trames identiques (octet pour octet) vues il y a moins de ``window_s``.
 
-    Utile avec une source « capture » : un message diffusé, que le routeur recopie
-    vers chaque drone, est capturé une fois par copie. Deux envois distincts d'un
-    même émetteur diffèrent au moins par leur numéro ``seq`` : ils sont gardés.
-    Limite assumée : un rejeu exact dans la fenêtre est aussi écarté.
+    Avec une source « capture », un message passe par le routeur, qui le recopie
+    vers chaque autre destinataire : A→R, puis R→B, R→C. Ces recopies sont
+    **attendues** (chemin nouveau, émis depuis l'adresse IP du relais ou de
+    l'émetteur d'origine).
+    Une répétition est **anormale** si elle reprend un chemin déjà vu, si elle
+    vient d'un tiers, ou si la source ne donne pas de chemin (UDP, TCP, fichier :
+    une même trame n'y arrive jamais deux fois en fonctionnement normal).
+    Deux envois légitimes d'un même émetteur diffèrent au moins par ``seq``.
     """
 
     def __init__(self, window_s: float, max_entries: int = 50_000) -> None:
         """Prépare une mémoire des trames récentes, bornée en durée et en taille."""
         self.window_s = window_s
         self.max_entries = max_entries
-        self._seen: OrderedDict[bytes, datetime] = OrderedDict()
+        self._seen: OrderedDict[bytes, _Sighting] = OrderedDict()
 
-    def is_duplicate(self, frame: bytes, now: datetime) -> bool:
-        """Indique si la trame a déjà été vue dans la fenêtre ; sinon la mémorise."""
+    def classify(self, frame: bytes, now: datetime, flow: Flow | None = None) -> str | None:
+        """Renvoie ``None`` (première vue), ``"expected"`` ou ``"abnormal"``."""
+        self._expire(now)
+        sighting = self._seen.get(frame)
+        if sighting is None:
+            self._seen[frame] = _Sighting(now, flow, {flow})
+            if len(self._seen) > self.max_entries:
+                self._seen.popitem(last=False)
+            return None
+        first = sighting.first_flow
+        # Le relais est reconnu à son adresse IP : un routeur écoute sur un port par
+        # liaison (14551, 14552…) et recopie depuis le port de chaque destinataire.
+        relay_or_origin = (
+            first is not None and flow is not None and flow[0][0] in (first[0][0], first[1][0])
+        )
+        verdict = EXPECTED if flow not in sighting.flows and relay_or_origin else ABNORMAL
+        sighting.flows.add(flow)
+        return verdict
+
+    def first_seen(self, frame: bytes) -> datetime | None:
+        """Heure de première apparition d'une trame encore en mémoire."""
+        sighting = self._seen.get(frame)
+        return sighting.first_seen if sighting else None
+
+    def _expire(self, now: datetime) -> None:
         while self._seen:
-            oldest_frame, seen_at = next(iter(self._seen.items()))
-            if (now - seen_at).total_seconds() <= self.window_s:
+            oldest_frame, sighting = next(iter(self._seen.items()))
+            if (now - sighting.first_seen).total_seconds() <= self.window_s:
                 break
             del self._seen[oldest_frame]
-        if frame in self._seen:
-            return True
-        self._seen[frame] = now
-        if len(self._seen) > self.max_entries:
-            self._seen.popitem(last=False)
-        return False
+
+
+@dataclass(frozen=True)
+class Received:
+    """Un message reçu, avec son heure de réception.
+
+    ``repeat_of`` : s'il s'agit d'une répétition anormale, heure de la première
+    apparition de la trame identique ; sinon ``None``.
+    """
+
+    message: mavlink.MAVLink_message
+    received_at: datetime
+    repeat_of: datetime | None = None
 
 
 def iter_messages(
@@ -67,31 +123,40 @@ def iter_messages(
     clock: Callable[[], datetime] = utc_now,
     stats: SensorStats | None = None,
     dedup_window_s: float = 0.0,
-) -> Iterator[tuple[mavlink.MAVLink_message, datetime]]:
-    """Décode les blocs d'octets et produit ``(message, heure de réception)``.
+) -> Iterator[Received]:
+    """Décode les blocs d'octets et produit un :class:`Received` par message.
 
     ``stats`` est mis à jour au fil de l'eau : l'appelant garde un bilan juste
     même si la boucle est interrompue (Ctrl+C). En fin de source (fichier
     terminé, connexion fermée), le décodeur est vidé. Avec ``dedup_window_s``
-    > 0, les trames recopiées à l'identique sont écartées (voir ``Deduplicator``).
+    > 0, les recopies attendues sont écartées ; les répétitions anormales sont
+    produites, marquées (``repeat_of``), pour que la règle de rejeu les examine.
     """
     decoder = FrameDecoder()
     stats = stats if stats is not None else SensorStats()
     dedup = Deduplicator(dedup_window_s) if dedup_window_s > 0 else None
 
-    def accept(messages, received_at):
+    def accept(messages, received_at, flow):
         for message in messages:
-            if dedup is not None and dedup.is_duplicate(bytes(message.get_msgbuf()), received_at):
-                stats.duplicates += 1
-                continue
-            stats.messages += 1
-            yield message, received_at
+            repeat_of = None
+            if dedup is not None:
+                frame = bytes(message.get_msgbuf())
+                verdict = dedup.classify(frame, received_at, flow)
+                if verdict == EXPECTED:
+                    stats.expected_copies += 1
+                    continue
+                if verdict == ABNORMAL:
+                    stats.abnormal_repeats += 1
+                    repeat_of = dedup.first_seen(frame)
+            if repeat_of is None:
+                stats.messages += 1
+            yield Received(message, received_at, repeat_of)
 
     for chunk in chunks:
         received_at = clock()
-        yield from accept(decoder.feed(chunk), received_at)
+        yield from accept(decoder.feed(chunk), received_at, getattr(chunk, "flow", None))
         stats.bad_frames = decoder.bad_frames
-    yield from accept(decoder.flush(), clock())
+    yield from accept(decoder.flush(), clock(), None)
     stats.bad_frames = decoder.bad_frames
 
 
@@ -108,8 +173,10 @@ def run(
     vidée à chaque ligne pour qu'un outil en aval (``jq``, Wazuh) la voie aussitôt.
     """
     stats = stats if stats is not None else SensorStats()
-    for message, received_at in iter_messages(chunks, clock, stats, dedup_window_s):
-        out.write(json.dumps(to_record(message, received_at)) + "\n")
+    for item in iter_messages(chunks, clock, stats, dedup_window_s):
+        if item.repeat_of is not None:
+            continue  # journal du trafic : une ligne par trame distincte
+        out.write(json.dumps(to_record(item.message, item.received_at)) + "\n")
         out.flush()
     return stats
 
@@ -125,8 +192,8 @@ def watch(
     """Applique les règles et écrit une ligne JSON par alerte dans chaque sortie."""
     stats = stats if stats is not None else SensorStats()
     streams = list(outputs)
-    for message, received_at in iter_messages(chunks, clock, stats, dedup_window_s):
-        for alert in engine.process(message, received_at):
+    for item in iter_messages(chunks, clock, stats, dedup_window_s):
+        for alert in engine.process(item.message, item.received_at, item.repeat_of):
             line = json.dumps(alert.to_dict(), ensure_ascii=False) + "\n"
             for stream in streams:
                 stream.write(line)

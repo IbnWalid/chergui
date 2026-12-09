@@ -66,6 +66,7 @@ pas l'émetteur (sauf signature vérifiée) : il peut être usurpé
 | CHG-004 | `gps_jump` | 10 | Entre deux GLOBAL_POSITION_INT du même émetteur : vitesse > `max_speed_mps` (50) et distance ≥ `min_distance_m` (20) | `from`, `to` (lat/lon en degrés), `distance_m`, `interval_s`, `time_source` (`vehicle` ou `reception`), `speed_mps`, `max_speed_mps` |
 
 | CHG-005 | `unsigned_link` | 4 / 10 (posture) | Liaison déclarée (sysid/compid de la liste blanche) avec ≥ `min_messages` (10) trames non signées ; une alerte par liaison, au plus toutes les `repeat_s` (3600 s). Niveau 10 si `signing_expected` | `emitter_name`, `signing_expected`, `period_s`, `messages`, `unsigned`, `mavlink1`, `unsigned_types` (5 types les plus fréquents) |
+| CHG-006 | `replay` | 10 / 12 | (a) répétition **anormale** d'une trame identique signalée par le dédoublonnage (`--dedup-window` : chemin déjà vu ou émetteur tiers ; les recopies du routeur sont écartées) : 10, ou 12 si la trame est signée ; (b) trame signée dont l'horodatage de signature est ≤ au dernier vu sur son flux (sysid, compid, link_id) : 12 | `indicator` (`identical_frame` ou `signature_timestamp`), `message_type` ; (a) `seq`, `signed`, `interval_s` ; (b) `link_id`, `signature_timestamp`, `last_timestamp`, `signature_time`, `backwards_s` |
 
 Les seuils entre parenthèses sont les valeurs par défaut, réglables dans la
 section `rules.<nom>` du YAML de la flotte (voir `src/chergui/rules/`).

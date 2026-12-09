@@ -65,6 +65,27 @@ def parse_source(spec: str) -> SourceSpec:
     return SourceSpec(scheme, host, int(port_text))
 
 
+Endpoint = tuple[str, int]
+Flow = tuple[Endpoint, Endpoint]
+
+
+class Datagram(bytes):
+    """Charge utile UDP capturée, avec son chemin : ``flow = ((ip, port) source, destination)``.
+
+    Sous-classe de ``bytes`` : le décodeur la traite comme n'importe quel bloc.
+    Le chemin sert au dédoublonnage à distinguer la recopie normale d'un
+    message par le routeur d'une répétition anormale (``sensor.Deduplicator``).
+    """
+
+    flow: Flow | None = None
+
+    def __new__(cls, data: bytes, flow: Flow | None = None) -> "Datagram":
+        """Crée le bloc et lui attache son chemin."""
+        datagram = super().__new__(cls, data)
+        datagram.flow = flow
+        return datagram
+
+
 def parse_ports(text: str, spec: str = "") -> frozenset[int]:
     """Analyse une liste de ports « 14550,14551-14554 » ; lève ValueError si invalide."""
     ports: set[int] = set()
@@ -79,7 +100,7 @@ def parse_ports(text: str, spec: str = "") -> frozenset[int]:
     return frozenset(ports)
 
 
-def udp_payload(packet: bytes, ports: frozenset[int]) -> bytes | None:
+def udp_payload(packet: bytes, ports: frozenset[int]) -> Datagram | None:
     """Extrait la charge utile UDP d'un paquet IPv4 si l'un de ses ports est surveillé.
 
     Renvoie ``None`` pour tout autre paquet (non IPv4, non UDP, fragmenté,
@@ -98,7 +119,11 @@ def udp_payload(packet: bytes, ports: frozenset[int]) -> bytes | None:
     src_port, dst_port, udp_len = struct.unpack_from("!HHH", packet, header_len)
     if src_port not in ports and dst_port not in ports:
         return None
-    return packet[header_len + 8 : min(header_len + udp_len, end)]
+    flow = (
+        (socket.inet_ntoa(packet[12:16]), src_port),
+        (socket.inet_ntoa(packet[16:20]), dst_port),
+    )
+    return Datagram(packet[header_len + 8 : min(header_len + udp_len, end)], flow)
 
 
 OnOpen = Callable[[], None]
