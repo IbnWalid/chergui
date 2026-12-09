@@ -27,6 +27,10 @@ FORBIDDEN_METHODS = {
 FORBIDDEN_PREFIXES = ("arducopter_",)
 # Seules écritures permises : la sortie des enregistrements et alertes (flux texte).
 ALLOWED_WRITE_TARGETS = {"out", "stream", "handle"}
+# Unique exception, nommée : la réponse HTTP du tableau de bord au navigateur local
+# (socket liée à 127.0.0.1, voir ADR-0010). Ce module n'a aucun accès à la source
+# MAVLink (test_dashboard_server_has_no_mavlink_path ci-dessous).
+ALLOWED_ATTRIBUTE_WRITES = {("server.py", "self.wfile")}
 
 
 def _calls(path: Path):
@@ -65,8 +69,11 @@ def test_writes_only_to_output_streams(path):
         if _attr_name(call) != "write":
             continue
         target = call.func.value
-        if not (isinstance(target, ast.Name) and target.id in ALLOWED_WRITE_TARGETS):
-            offenders.append(f"{path.name}:{call.lineno}")
+        if isinstance(target, ast.Name) and target.id in ALLOWED_WRITE_TARGETS:
+            continue
+        if (path.name, ast.unparse(target)) in ALLOWED_ATTRIBUTE_WRITES:
+            continue
+        offenders.append(f"{path.name}:{call.lineno}")
     assert not offenders, f"write() hors des flux de sortie autorisés : {offenders}"
 
 
@@ -82,3 +89,16 @@ def test_pymavlink_parser_has_no_output(path):
         assert isinstance(value, ast.Constant) and value.value is None, (
             f"{path.name}:{call.lineno} MAVLink() avec une sortie"
         )
+
+
+def test_dashboard_server_has_no_mavlink_path():
+    """Le serveur web n'importe ni les sources, ni pymavlink : il ne voit que l'état."""
+    path = SRC / "dashboard" / "server.py"
+    tree = ast.parse(path.read_text())
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module or "")
+    assert not {m for m in imported if m.startswith(("chergui.sources", "pymavlink"))}

@@ -36,7 +36,7 @@
 - [x] Commande `chergui audit` : observation pendant N secondes (direct ou fichier), rapport par liaison (sysid/compid) : proportion MAVLink 1/2, proportion signée, link_id observés, commandes non signées par criticité, âge de la clé si une date de rotation est déclarée (le capteur n'a pas la clé, il le dit). Sorties JSON et Markdown, note de posture par liaison et recommandations.
 
 ### D. Tableau de bord web (lecture seule)
-- [ ] Tableau de bord local (FastAPI ou équivalent léger, ADR, supply-chain-guard) : écoute sur 127.0.0.1 seulement, aucune route qui écrit ou émet vers un drone ; carte des drones (bibliothèque embarquée, sans CDN), posture par liaison, dernières alertes, indicateur de flotte ; CSP stricte, X-Content-Type-Options, frame-ancestors none. Tests. Mode d'emploi dans le README.
+- [x] Tableau de bord local (FastAPI ou équivalent léger, ADR, supply-chain-guard) : écoute sur 127.0.0.1 seulement, aucune route qui écrit ou émet vers un drone ; carte des drones (bibliothèque embarquée, sans CDN), posture par liaison, dernières alertes, indicateur de flotte ; CSP stricte, X-Content-Type-Options, frame-ancestors none. Tests. Mode d'emploi dans le README.
 
 ### E. Version 0.5
 - [ ] Documentation : README (tableau CHG-001 à CHG-008, nouvelle démo, emplacements pour captures/GIF), docs/alert-format.md, modèle de menaces, règles et décodeur Wazuh pour les nouvelles règles.

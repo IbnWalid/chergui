@@ -64,6 +64,21 @@ Le capteur n'a **pas** la clé de signature : « signée » veut dire « porte u
 signature », pas « signature valide ». L'âge de la clé n'est connu que si la flotte
 déclare `signing_key_rotated: AAAA-MM-JJ` pour le drone.
 
+### Tableau de bord (lecture seule)
+
+```bash
+uv run chergui dashboard --source tcp:127.0.0.1:5760 --config lab/fleet.yaml
+# puis http://127.0.0.1:8765/ ; à distance : ssh -L 8765:127.0.0.1:8765 machine-du-capteur
+```
+
+Carte des drones (projection locale, sans fond de carte : aucune requête ne sort),
+posture par liaison, dernières alertes et indicateur de flotte (nominal, vigilance,
+alerte). Le serveur refuse toute adresse autre que 127.0.0.1 ou ::1, n'accepte que
+GET et HEAD, vérifie l'en-tête `Host` et envoie une CSP stricte (ADR-0010). Pas
+d'authentification : à réserver à une machine dont on maîtrise les utilisateurs.
+
+<!-- Capture d'écran du tableau de bord : docs/img/dashboard.png (à ajouter) -->
+
 Wazuh (SIEM) à côté du labo : `./lab/wazuh/up.sh`, puis <https://127.0.0.1:8443>
 (voir [lab/wazuh/README.md](lab/wazuh/README.md), dont le réglage `vm.max_map_count` pour WSL2).
 

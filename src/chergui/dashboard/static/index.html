@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chergui — tableau de bord</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Chergui <span class="sub">capteur passif MAVLink · lecture seule</span></h1>
+    <div id="fleet" class="fleet" role="status" aria-live="polite">
+      <span id="fleet-status" class="badge">…</span>
+      <span id="fleet-reason"></span>
+      <span id="fleet-counts" class="muted"></span>
+    </div>
+  </header>
+  <main>
+    <section class="panel map-panel" aria-labelledby="map-title">
+      <h2 id="map-title">Position des drones</h2>
+      <svg id="map" viewBox="0 0 600 400" role="img" aria-label="Carte des drones"></svg>
+      <p class="muted small">Projection locale autour de la flotte, sans fond de carte :
+        aucune requête ne sort de la machine (ADR-0010).</p>
+    </section>
+    <section class="panel" aria-labelledby="links-title">
+      <h2 id="links-title">Posture par liaison</h2>
+      <table>
+        <thead><tr><th>Liaison</th><th>Nom</th><th>Note</th><th>Signées</th>
+          <th>MAVLink 2</th><th>Critiques non signées</th><th>Trames</th></tr></thead>
+        <tbody id="links"></tbody>
+      </table>
+      <p id="disclaimer" class="muted small"></p>
+    </section>
+    <section class="panel wide" aria-labelledby="alerts-title">
+      <h2 id="alerts-title">Dernières alertes</h2>
+      <ol id="alerts" class="alerts"></ol>
+    </section>
+  </main>
+  <footer class="muted small">
+    Source : <span id="source-status">…</span> · mis à jour <span id="generated-at">—</span>
+  </footer>
+</body>
+</html>

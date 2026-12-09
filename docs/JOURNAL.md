@@ -389,3 +389,25 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : poids du barème ; `--duration` est vérifié à chaque message reçu (une source
   muette bloque jusqu'au premier message). Le compteur « posture depuis le démarrage » de la
   démo compte en fait tout le fichier d'alertes (volume conservé entre redémarrages).
+
+## 2026-12-09 — D : tableau de bord web en lecture seule
+
+- **Fait** : `chergui dashboard` (paquet `chergui.dashboard`) : carte SVG des drones
+  (projection locale, sans fond de carte), posture par liaison (réutilise l'audit),
+  dernières alertes, indicateur de flotte (nominal / vigilance / alerte) ; boucle du
+  capteur dans un fil d'exécution, état sous verrou, serveur `http.server`.
+  ADR-0010, TM-012, README.
+- **Dépendances** : **aucune**. FastAPI (≈ 10 paquets, dont pydantic-core compilé)
+  écarté pour une route JSON et trois fichiers. `supply-chain-guard` passé : deux `.pth`
+  du Python **système** signalés, faux positifs vérifiés (`dpkg -S`, `dpkg --verify`).
+  Leaflet écarté : sans tuiles il ne sert à rien, et des tuiles en ligne révéleraient la
+  zone de vol à un tiers.
+- **Vérifié** : 40 tests (boucle locale seule, `Host` étranger → 421, méthodes d'écriture →
+  405, liste fermée de fichiers, en-têtes sur les erreurs, page sans ressource externe ni
+  `innerHTML`) ; essai en direct sur le labo (3 drones, POST 405, Host étranger 421) ;
+  démo 8/8, ligne de base 0.
+- **À relire (charte)** : exception **nommée** ajoutée à `tests/test_charte.py` : la
+  réponse HTTP au navigateur (`self.wfile` dans `server.py`), seule écriture réseau du
+  paquet ; un test vérifie que `server.py` n'importe ni les sources ni pymavlink. Pas
+  d'authentification (utilisateurs locaux) ; pas de capture d'écran (pas de navigateur
+  dans cette session) : emplacement prévu dans le README.

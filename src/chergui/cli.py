@@ -6,6 +6,8 @@
 - ``chergui audit --source … --config flotte.yaml --duration 60`` : rapport de
   posture par liaison (signature, MAVLink 1/2, commandes non signées), JSON ou
   Markdown.
+- ``chergui dashboard --source … --config flotte.yaml`` : tableau de bord web en
+  lecture seule sur http://127.0.0.1:8765 (boucle locale uniquement).
 """
 
 import argparse
@@ -13,16 +15,19 @@ import contextlib
 import json
 import os
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 
 from chergui import __version__
 from chergui.audit import Auditor, to_markdown
 from chergui.config import ConfigError, load_config
+from chergui.dashboard.server import DashboardServer, parse_listen
+from chergui.dashboard.state import DashboardState
 from chergui.engine import RuleEngine
 from chergui.privileges import PrivilegeError, drop_privileges, parse_user
 from chergui.rules import build_rules
-from chergui.sensor import SensorStats, iter_messages, run, watch
+from chergui.sensor import SensorStats, iter_messages, run, utc_now, watch
 from chergui.sources import iter_chunks, parse_source
 
 SOURCE_HELP = (
@@ -88,6 +93,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=90,
         metavar="J",
         help="âge au-delà duquel une clé de signature déclarée est jugée trop ancienne",
+    )
+    dashboard_cmd = commands.add_parser(
+        "dashboard",
+        parents=[source],
+        help="tableau de bord web en lecture seule (127.0.0.1 uniquement)",
+    )
+    dashboard_cmd.add_argument("--config", required=True, help="fichier YAML de la flotte")
+    dashboard_cmd.add_argument(
+        "--listen",
+        default="127.0.0.1:8765",
+        metavar="HÔTE:PORT",
+        help="adresse d'écoute, de boucle locale uniquement (défaut : 127.0.0.1:8765)",
     )
     return parser
 
@@ -224,6 +241,54 @@ def _audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _dashboard(args: argparse.Namespace) -> int:
+    """Commande ``dashboard`` : capteur dans un fil d'exécution, serveur HTTP local."""
+    try:
+        listen = parse_listen(args.listen)
+        fleet = load_config(args.config)
+    except ConfigError as error:
+        print(f"chergui : configuration invalide : {error}", file=sys.stderr)
+        return 2
+    except ValueError as error:
+        print(f"chergui : {error}", file=sys.stderr)
+        return 2
+    state = DashboardState(fleet)
+    engine = RuleEngine(build_rules(fleet), fleet.cooldown_s)
+
+    def loop(chunks, stats):
+        state.source_status = "en écoute"
+        for received in iter_messages(chunks, stats=stats, dedup_window_s=args.dedup_window):
+            if received.repeat_of is None:
+                state.observe(received.message, received.received_at)
+            for alert in engine.process(received.message, received.received_at, received.repeat_of):
+                state.add_alert(alert)
+        return stats
+
+    def sensor() -> None:
+        code = _execute(args, loop, SensorStats())
+        state.source_status = "source terminée" if code == 0 else "source en erreur (voir stderr)"
+
+    try:
+        server = DashboardServer(listen, state, utc_now)
+    except OSError as error:
+        print(f"chergui : écoute impossible sur {args.listen} ({error})", file=sys.stderr)
+        return 1
+    threading.Thread(target=sensor, name="capteur", daemon=True).start()
+    host, port = server.server_address[:2]
+    shown = f"[{host}]" if ":" in host else host
+    print(
+        f"chergui : tableau de bord sur http://{shown}:{port}/ (Ctrl+C pour arrêter)",
+        file=sys.stderr,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def _build_engine(config_path: str) -> RuleEngine:
     """Charge la configuration et prépare le moteur de règles."""
     fleet = load_config(config_path)
@@ -240,5 +305,7 @@ def main(argv: list[str] | None = None) -> int:
         return _watch(args)
     if args.command == "audit":
         return _audit(args)
+    if args.command == "dashboard":
+        return _dashboard(args)
     parser.print_help()
     return 0
