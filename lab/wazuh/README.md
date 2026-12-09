@@ -67,6 +67,11 @@ Si la valeur est plus basse :
 
 Rien de cela n'est versionné (`.gitignore`) ; le script n'affiche aucun secret.
 Les mots de passe de démonstration publiés par Wazuh ne sont **jamais** utilisés.
+Pas de fichier `.env.example` : `secrets/wazuh.env` (variables `INDEXER_PASSWORD`,
+`DASHBOARD_PASSWORD`, `API_PASSWORD`) n'est pas à remplir à la main, `init.sh` le
+génère avec les empreintes qui vont avec ; un modèle à copier inviterait à des mots de
+passe choisis à la main, sans empreintes cohérentes. Le capteur, lui, ne lit aucune
+variable d'environnement.
 Repartir de zéro : `./lab/down.sh`, puis
 `docker compose -f lab/compose.yaml --profile wazuh down -v` (efface les données
 Wazuh), supprimer `lab/wazuh/certs/` et `lab/wazuh/secrets/`, relancer `up.sh`.

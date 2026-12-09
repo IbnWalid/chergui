@@ -49,7 +49,7 @@
 - [ ] Volume d'alertes : mesurer la répartition des alertes par règle pendant la démo ; si une règle dépasse 20 alertes pour un même scénario, corriger l'agrégation. Objectif : moins de 40 alertes pour la démo complète. Résultat documenté.
 - [x] CHG-007 en analyse de fichier : durées mesurées à partir des horodatages des messages (time_boot_ms) plutôt que de l'horloge, pour que la règle fonctionne aussi hors ligne. Tests.
 - [x] Version écrite à un seul endroit, via importlib.metadata.
-- [ ] Exception pour .env.example dans les règles deny et dans le hook protect-files, puis création du fichier s'il est utile.
+- [x] Exception pour .env.example dans les règles deny et dans le hook protect-files, puis création du fichier s'il est utile.
 - [ ] Article de blog : chaque affirmation factuelle sur MAVLink et la signature renvoie à une source (documentation MAVLink, publications), sinon elle est reformulée comme une observation du labo.
 - [ ] Si la CI GitHub a échoué : corriger.
 - [ ] lab/wazuh/check.sh --since <horodatage> : ne compter que les alertes postérieures à un instant donné ; demo.sh note l'heure de départ et affiche à la fin le nombre d'alertes de cette démo uniquement, par règle.

@@ -496,3 +496,17 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   et n'est plus écrite dans `__init__.py`.
 - **Choix** : pas de dépendance (`importlib.metadata` est dans la bibliothèque standard) ;
   `uv sync` et l'image Docker installent le projet, les métadonnées sont donc présentes.
+
+## 2026-12-09 — v0.5.1 : exception pour .env.example
+
+- **Fait** : le hook `protect-files.sh` laisse écrire un fichier nommé `.env.example` ou
+  `*.env.example`, sauf sous `secrets/`, `.ssh/` ou un dossier `.env*` (13 cas testés,
+  `tests/test_hooks.py`). Règle deny : `Read(!.env.example)` ajoutée juste après
+  `Read(./.env.*)`. D'après la documentation de Claude Code, une règle allow ne peut pas
+  faire d'exception à un deny ; seule une négation `!` placée **après** la règle le peut,
+  et elle ne touche que les règles qui la précèdent (donc pas `secrets/**`).
+- **Choix** : fichier **non créé**. Le capteur ne lit aucune variable d'environnement ;
+  le seul fichier d'environnement, `lab/wazuh/secrets/wazuh.env`, est généré par
+  `init.sh` avec les empreintes bcrypt qui vont avec. Un modèle à copier serait trompeur.
+  Noms des variables documentés dans `lab/wazuh/README.md`.
+- **À relire** : la négation `Read(!.env.example)` (syntaxe vérifiable avec `/permissions`).

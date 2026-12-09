@@ -14,7 +14,7 @@
       "Bash(sudo *)"
     ],
     "deny": [
-      "Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)",
+      "Read(./.env)", "Read(./.env.*)", "Read(!.env.example)", "Read(./secrets/**)",
       "Read(~/.ssh/**)", "Edit(~/.ssh/**)",
       "Bash(rm -rf *)", "Bash(git push --force *)"
     ]
