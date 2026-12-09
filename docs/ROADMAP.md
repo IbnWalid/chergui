@@ -33,7 +33,7 @@
 - [x] Scénarios de labo pour CHG-006, CHG-007 et CHG-008, uniquement par paramètres SITL (glitch GPS sur un drone puis sur les 3, SIM_GPS* satellites ou bruit) et outils standards du labo. Rejeu testé sur des trames enregistrées dans les tests unitaires, jamais par réémission sur le réseau du labo. Ajout à ./lab/demo.sh.
 
 ### C. Audit de posture
-- [ ] Commande `chergui audit` : observation pendant N secondes (direct ou fichier), rapport par liaison (sysid/compid) : proportion MAVLink 1/2, proportion signée, link_id observés, commandes non signées par criticité, âge de la clé si une date de rotation est déclarée (le capteur n'a pas la clé, il le dit). Sorties JSON et Markdown, note de posture par liaison et recommandations.
+- [x] Commande `chergui audit` : observation pendant N secondes (direct ou fichier), rapport par liaison (sysid/compid) : proportion MAVLink 1/2, proportion signée, link_id observés, commandes non signées par criticité, âge de la clé si une date de rotation est déclarée (le capteur n'a pas la clé, il le dit). Sorties JSON et Markdown, note de posture par liaison et recommandations.
 
 ### D. Tableau de bord web (lecture seule)
 - [ ] Tableau de bord local (FastAPI ou équivalent léger, ADR, supply-chain-guard) : écoute sur 127.0.0.1 seulement, aucune route qui écrit ou émet vers un drone ; carte des drones (bibliothèque embarquée, sans CDN), posture par liaison, dernières alertes, indicateur de flotte ; CSP stricte, X-Content-Type-Options, frame-ancestors none. Tests. Mode d'emploi dans le README.

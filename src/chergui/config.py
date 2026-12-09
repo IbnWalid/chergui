@@ -16,6 +16,7 @@ La validation est stricte : une clé inconnue est une erreur. Une faute de frapp
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,9 @@ class Emitter:
     # La signature MAVLink2 est-elle censée être activée sur cette liaison ?
     # Rend plus graves CHG-003 (commande non signée) et CHG-005 (liaison sans signature).
     signing_expected: bool = False
+    # Date de la dernière rotation de la clé de signature, si l'exploitant la déclare
+    # (le capteur n'a pas la clé : il ne peut que rapporter son âge, chergui audit).
+    signing_key_rotated: date | None = None
 
 
 @dataclass(frozen=True)
@@ -137,7 +141,14 @@ def _parse_emitters(raw: object) -> tuple[Emitter, ...]:
         where = f"allowed_emitters[{index}]"
         if not isinstance(item, dict):
             raise ConfigError(f"{where} doit être un dictionnaire")
-        _reject_unknown(item, {"name", "sysid", "compids", "role", "signing_expected"}, where)
+        _reject_unknown(
+            item,
+            {"name", "sysid", "compids", "role", "signing_expected", "signing_key_rotated"},
+            where,
+        )
+        rotated = item.get("signing_key_rotated")
+        if rotated is not None and (not isinstance(rotated, date) or hasattr(rotated, "hour")):
+            raise ConfigError(f"{where}.signing_key_rotated : date AAAA-MM-JJ attendue")
         signing_expected = item.get("signing_expected", False)
         if not isinstance(signing_expected, bool):
             raise ConfigError(f"{where}.signing_expected : true ou false attendu")
@@ -154,7 +165,7 @@ def _parse_emitters(raw: object) -> tuple[Emitter, ...]:
         if sysid in seen:
             raise ConfigError(f"{where} : sysid {sysid} déclaré deux fois")
         seen.add(sysid)
-        emitters.append(Emitter(name, sysid, frozenset(compids), role, signing_expected))
+        emitters.append(Emitter(name, sysid, frozenset(compids), role, signing_expected, rotated))
     return tuple(emitters)
 
 

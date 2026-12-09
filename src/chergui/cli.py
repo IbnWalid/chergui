@@ -3,20 +3,26 @@
 - ``chergui listen --source …`` : journal du trafic, une ligne JSON par message.
 - ``chergui watch --source … --config flotte.yaml`` : règles de détection,
   une ligne JSON par alerte (stdout, et en option un fichier lu par Wazuh).
+- ``chergui audit --source … --config flotte.yaml --duration 60`` : rapport de
+  posture par liaison (signature, MAVLink 1/2, commandes non signées), JSON ou
+  Markdown.
 """
 
 import argparse
 import contextlib
+import json
 import os
 import sys
+import time
 from collections.abc import Callable, Iterator
 
 from chergui import __version__
+from chergui.audit import Auditor, to_markdown
 from chergui.config import ConfigError, load_config
 from chergui.engine import RuleEngine
 from chergui.privileges import PrivilegeError, drop_privileges, parse_user
 from chergui.rules import build_rules
-from chergui.sensor import SensorStats, run, watch
+from chergui.sensor import SensorStats, iter_messages, run, watch
 from chergui.sources import iter_chunks, parse_source
 
 SOURCE_HELP = (
@@ -60,6 +66,28 @@ def build_parser() -> argparse.ArgumentParser:
     watch_cmd.add_argument("--config", required=True, help="fichier YAML de la flotte")
     watch_cmd.add_argument(
         "--alerts-file", help="fichier où ajouter aussi les alertes (ex. lu par Wazuh)"
+    )
+    audit_cmd = commands.add_parser(
+        "audit",
+        parents=[source],
+        help="observe le trafic pendant N secondes et produit un rapport de posture",
+    )
+    audit_cmd.add_argument("--config", required=True, help="fichier YAML de la flotte")
+    audit_cmd.add_argument(
+        "--duration",
+        type=float,
+        default=60.0,
+        metavar="N",
+        help="durée d'observation en secondes (0 : jusqu'à la fin de la source ou Ctrl+C)",
+    )
+    audit_cmd.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    audit_cmd.add_argument("--output", help="fichier du rapport (défaut : sortie standard)")
+    audit_cmd.add_argument(
+        "--max-key-age-days",
+        type=int,
+        default=90,
+        metavar="J",
+        help="âge au-delà duquel une clé de signature déclarée est jugée trop ancienne",
     )
     return parser
 
@@ -157,6 +185,45 @@ def _watch(args: argparse.Namespace) -> int:
     return code
 
 
+def _audit(args: argparse.Namespace) -> int:
+    """Commande ``audit`` : observe pendant ``--duration`` secondes puis écrit le rapport."""
+    try:
+        fleet = load_config(args.config)
+    except ConfigError as error:
+        print(f"chergui : configuration invalide : {error}", file=sys.stderr)
+        return 2
+    auditor = Auditor(fleet, args.max_key_age_days)
+    deadline = time.monotonic() + args.duration if args.duration > 0 else None
+
+    def loop(chunks, stats):
+        for received in iter_messages(chunks, stats=stats, dedup_window_s=args.dedup_window):
+            if received.repeat_of is None:  # une répétition n'est pas une trame de plus
+                auditor.observe(received.message, received.received_at)
+            if deadline is not None and time.monotonic() >= deadline:
+                break
+        return stats
+
+    code = _execute(args, loop, SensorStats())
+    if code != 0:
+        return code
+    report = auditor.report()
+    text = (
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+        if args.format == "json"
+        else to_markdown(report)
+    )
+    if args.output:
+        try:
+            with open(args.output, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        except OSError as error:
+            print(f"chergui : rapport non écrit ({error})", file=sys.stderr)
+            return 1
+    else:
+        print(text, end="")
+    return 0
+
+
 def _build_engine(config_path: str) -> RuleEngine:
     """Charge la configuration et prépare le moteur de règles."""
     fleet = load_config(config_path)
@@ -171,5 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         return _listen(args)
     if args.command == "watch":
         return _watch(args)
+    if args.command == "audit":
+        return _audit(args)
     parser.print_help()
     return 0

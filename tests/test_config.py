@@ -96,3 +96,18 @@ def test_take_options_accepts_int_for_float_and_rejects_bool():
         take_options({"x": True}, {"x": (float, 1.0)}, "r")
     with pytest.raises(ConfigError):
         take_options({"x": True}, {"x": (int, 1)}, "r")
+
+
+def test_signing_key_rotation_date():
+    from datetime import date
+
+    import yaml
+
+    data = yaml.safe_load(
+        "allowed_emitters:\n"
+        "  - {name: d1, sysid: 1, compids: [1], signing_key_rotated: 2026-10-01}\n"
+    )
+    assert parse_config(data).emitters[0].signing_key_rotated == date(2026, 10, 1)
+    data["allowed_emitters"][0]["signing_key_rotated"] = "hier"
+    with pytest.raises(ConfigError, match="signing_key_rotated"):
+        parse_config(data)

@@ -374,3 +374,18 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   dupliquée, HEARTBEAT identiques). Corrigé dans le scénario (un composant par instance,
   191-193, déclarés dans la flotte), pas dans le capteur.
 - **À relire** : les composants 191-193 ajoutés à la station sol du labo.
+
+## 2026-12-09 — C : audit de posture (`chergui audit`)
+
+- **Fait** : `audit.py` (compteurs par liaison : MAVLink 1/2, part signée, link_id, commandes
+  non signées envoyées et reçues par criticité, âge de clé déclaré ; note A-E ; rapports
+  JSON et Markdown) ; sous-commande `chergui audit --duration N --format --output` ;
+  clé de flotte `signing_key_rotated` (date validée) ; ADR-0009 (barème) ; README.
+- **Vérifié** : 13 tests (dont la CLI sur l'enregistrement) ; audit en direct dans le
+  conteneur du capteur (20 s, 3 liaisons, D faute de signature) ; démo 8/8.
+- **Choix** : barème additif explicable ligne à ligne ; chaque rapport rappelle que le
+  capteur n'a pas la clé (« signée » = bloc présent, pas valide). Le test de charte refusait
+  `sys.stdout.write` : rapport écrit avec `print`, le test n'a pas été assoupli.
+- **À relire** : poids du barème ; `--duration` est vérifié à chaque message reçu (une source
+  muette bloque jusqu'au premier message). Le compteur « posture depuis le démarrage » de la
+  démo compte en fait tout le fichier d'alertes (volume conservé entre redémarrages).

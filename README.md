@@ -52,7 +52,17 @@ uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin | jq -r .typ
 
 # Détection : règles appliquées au flux, une alerte JSON par ligne (docs/alert-format.md)
 uv run chergui watch --source tcp:127.0.0.1:5760 --config lab/fleet.yaml
+
+# Audit de posture : 60 s d'observation, rapport par liaison (Markdown ou --format json)
+uv run chergui audit --source tcp:127.0.0.1:5760 --config lab/fleet.yaml --duration 60
+docker compose -f lab/compose.yaml exec capteur chergui audit \
+  --source capture:any:14551-14554 --dedup-window 2 --config /etc/chergui/fleet.yaml --duration 30
 ```
+
+L'audit note chaque liaison de A à E (barème : [ADR-0009](docs/adr/0009-bareme-audit-de-posture.md)).
+Le capteur n'a **pas** la clé de signature : « signée » veut dire « porte un bloc de
+signature », pas « signature valide ». L'âge de la clé n'est connu que si la flotte
+déclare `signing_key_rotated: AAAA-MM-JJ` pour le drone.
 
 Wazuh (SIEM) à côté du labo : `./lab/wazuh/up.sh`, puis <https://127.0.0.1:8443>
 (voir [lab/wazuh/README.md](lab/wazuh/README.md), dont le réglage `vm.max_map_count` pour WSL2).
