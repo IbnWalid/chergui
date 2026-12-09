@@ -10,19 +10,23 @@ statut: brouillon
 
 ## Le problème : un protocole conçu pour la confiance
 
-La plupart des drones civils et professionnels qui volent avec un autopilote libre,
-PX4 ou ArduPilot, parlent **MAVLink**. C'est le protocole qui transporte la
-télémétrie (position, batterie, état des capteurs) vers la station sol, et les
-commandes (changement de mode, mission, paramètres) dans l'autre sens. Il est léger,
-ouvert, bien documenté, et c'est ce qui a fait son succès.
+Les autopilotes libres ArduPilot et PX4 parlent **MAVLink**, « un protocole de
+messagerie très léger pour communiquer avec des drones », entre une station sol et un
+drone comme à bord [1]. Dans le labo du projet, il transporte la télémétrie (position,
+batterie, état des capteurs) vers la station sol, et les commandes (changement de mode,
+paramètres) dans l'autre sens.
 
-Il a été pensé pour des liaisons où tout le monde est de bonne foi. Un message
-MAVLink porte l'identifiant de son émetteur (un *sysid*), mais rien n'oblige cet
-identifiant à être vrai. MAVLink 2 a ajouté une **signature** : un bloc de 13 octets
-qui prouve que la trame vient de quelqu'un qui connaît la clé de la flotte. Elle
-existe depuis des années ; elle est rarement activée. Configurer une clé partagée
-entre chaque drone et chaque station sol, la renouveler, la conserver hors de portée :
-c'est du travail d'exploitation, et la signature est désactivée par défaut.
+Chaque trame porte l'identifiant de son émetteur, le *sysid*, qui sert à « distinguer
+les systèmes sur le réseau » [2] ; la spécification du format ne prévoit aucun moyen de
+vérifier qu'il est vrai. C'est le rôle de la **signature**, ajoutée par MAVLink 2 [3] :
+13 octets en fin de trame (identifiant de liaison, horodatage, signature de 48 bits
+calculée avec une clé secrète partagée) [4]. Elle est facultative : la spécification
+demande aux implémentations de pouvoir accepter, selon des règles propres à chaque
+système, des trames non signées [4]. Côté ArduPilot, l'exploitant l'active depuis la station sol, en choisissant
+la clé à utiliser [5]. Configurer une clé partagée entre chaque drone
+et chaque station sol, la renouveler, la conserver hors de portée : c'est du travail
+d'exploitation. Dans le labo, où aucune clé n'a été installée, aucune liaison n'est
+signée : le capteur le constate pour chacune (CHG-005).
 
 Pour un administrateur réseau, la situation est familière : un protocole sans
 authentification par défaut, des équipements difficiles à mettre à jour, et une
@@ -55,8 +59,8 @@ décode, dédoublonne, et passe chaque message à un moteur de règles.
 
 Deux détails ont demandé plus de travail que prévu.
 
-**Le dédoublonnage.** Un routeur MAVLink recopie chaque message vers chacun de ses
-destinataires. Vu depuis la sonde, un message diffusé apparaît plusieurs fois, à
+**Le dédoublonnage.** Dans le labo, le routeur MAVLink recopie chaque message vers
+chacun de ses autres destinataires. Vu depuis la sonde, un message diffusé apparaît plusieurs fois, à
 l'identique. Or « la même trame, deux fois » est précisément la signature d'un rejeu.
 Chergui distingue donc les recopies attendues (une par chemin, depuis le routeur) des
 répétitions anormales, qui seules sont examinées par la règle de rejeu. Mesure sur
@@ -106,10 +110,11 @@ mieux vaut en émettre moins, et des justes.
 ## Au-delà des alertes : audit et tableau de bord
 
 `chergui audit` observe le trafic pendant une durée donnée et note chaque liaison de
-A à E : part de MAVLink 1 (qui ne peut pas être signé), part de trames signées,
+A à E : part de MAVLink 1 (que la signature, propre à MAVLink 2, ne protège pas [3][5]),
+part de trames signées,
 commandes non signées par criticité, âge de la clé si l'exploitant déclare sa date de
 rotation. Chaque rapport rappelle une limite importante : **le capteur n'a pas la
-clé**. Il voit qu'une signature est présente, pas qu'elle est valide. Lui confier la
+clé** (la signature dépend d'une clé secrète de 32 octets [4]). Il voit qu'une signature est présente, pas qu'elle est valide. Lui confier la
 clé en ferait la cible la plus intéressante du réseau.
 
 `chergui dashboard` affiche une carte des drones, la posture de chaque liaison, les
@@ -135,7 +140,8 @@ Un capteur passif ne voit que ce qui passe devant lui. Plusieurs angles morts so
 documentés dans le modèle de menaces du projet :
 
 - **Le rejeu d'une trame non signée** reste invisible au-delà de la fenêtre de
-  dédoublonnage : rien ne la distingue d'une trame neuve.
+  dédoublonnage : rien ne la distingue d'une trame neuve. Pour une trame signée,
+  l'horodatage doit croître sur chaque liaison [4] : c'est ce que vérifie CHG-006.
 - **Un leurrage GNSS lent et progressif**, que l'autopilote accompagne, reste sous
   les seuils de CHG-007 et ne produit aucun saut pour CHG-004 et CHG-008.
 - **Le capteur ne voit pas les signaux GNSS**, seulement ce que le drone en dit.
@@ -151,8 +157,22 @@ est et à voir ce qui se passe en attendant.
 
 - Valider les seuils sur des journaux de vols réels publics.
 - Persister l'état de la règle de rejeu entre deux redémarrages.
-- Analyser hors ligne avec les horodatages d'origine.
+- Étendre l'analyse hors ligne : depuis la 0.5.1, CHG-007 et CHG-008 mesurent le
+  temps sur l'horloge des drones et fonctionnent aussi sur un enregistrement.
 - Plus tard, une réception radio, toujours passive.
 
 Le code, le labo et les décisions d'architecture sont publics. Chaque choix y est
 expliqué, y compris ceux qui ont été écartés.
+
+## Sources
+
+Les affirmations sur le protocole renvoient à la documentation officielle ci-dessous
+(consultée le 9 décembre 2026). Les chiffres et comportements sans renvoi sont des
+**observations du labo** (simulateur ArduPilot SITL), consignées dans le journal du
+projet.
+
+1. MAVLink Developer Guide, introduction : <https://mavlink.io/en/>
+2. MAVLink, *Serialization* (champ `sysid`) : <https://mavlink.io/en/guide/serialization.html>
+3. MAVLink, *MAVLink 2* : <https://mavlink.io/en/guide/mavlink_2.html>
+4. MAVLink, *Message Signing* : <https://mavlink.io/en/guide/message_signing.html>
+5. ArduPilot, *MAVLink2 Signing* : <https://ardupilot.org/copter/docs/common-MAVLink2-signing.html>

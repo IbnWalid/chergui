@@ -510,3 +510,30 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   `init.sh` avec les empreintes bcrypt qui vont avec. Un modèle à copier serait trompeur.
   Noms des variables documentés dans `lab/wazuh/README.md`.
 - **À relire** : la négation `Read(!.env.example)` (syntaxe vérifiable avec `/permissions`).
+
+## 2026-12-09 — v0.5.1 : CHG-008 regroupe tous les drones touchés
+
+- **Constat** (démo) : scénario 7, alerte « 2 drones touchés (drone1, drone3) » alors que
+  les 3 étaient décalés ; scénario 8, drone 2 absent. Cause : l'alerte partait dès
+  `min_drones` (2) concordants ; le 3e, touché 1 à 3 s plus tard (les trois MAVProxy du
+  banc ne sont pas synchronisés), tombait ensuite dans `repeat_s`. Le test existant
+  validait même ce défaut (« 3 arrive après l'alerte »).
+- **Corrigé** : un consensus ouvre un **épisode** ; l'alerte part après `gather_s` (5 s,
+  < `window_s`) ou aussitôt si toute la flotte déclarée est touchée, avec tous les drones
+  concordants. Délai mesuré sur `time_usec` de chaque drone (fonctionne aussi sur fichier).
+- **Tests** : 4 nouveaux, 2 corrigés ; 5 échouent avec l'ancienne version.
+- **À relire** : une alerte partielle (2 drones sur 3) arrive désormais 5 s plus tard.
+
+## 2026-12-09 — v0.5.1 : sources de l'article de blog
+
+- **Fait** : section « Sources » (documentation MAVLink : introduction, sérialisation,
+  MAVLink 2, signature ; documentation ArduPilot sur la signature), renvois [1] à [5] sur
+  chaque affirmation sur le protocole ; le reste est présenté comme observation du labo.
+- **Reformulé, faute de source** : « la signature est rarement activée » et « désactivée
+  par défaut » deviennent « facultative selon la spécification » [4], « activée par
+  l'exploitant depuis la station sol » [5] et « aucune liaison signée dans le labo, où
+  aucune clé n'a été installée ». « La plupart des drones civils parlent MAVLink » devient
+  « ArduPilot et PX4 parlent MAVLink » [1].
+- **Écarté** : l'article de Kwon et al. (IEEE Access, 2018) n'a pas pu être vérifié
+  (page IEEE inaccessible) ; il n'est pas cité.
+- **À relire** : l'article fait maintenant environ 1 600 mots, sources comprises.
