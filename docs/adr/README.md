@@ -13,3 +13,4 @@ options, décision, conséquences. Une ADR acceptée n'est pas réécrite : on e
 | [0005](0005-capteur-en-sonde-reseau.md) | Capteur en sonde réseau passive (source `capture:`) | accepté |
 | [0006](0006-integration-wazuh.md) | Intégration Wazuh : collecte par fichier, décodeur par `program_name`, secrets générés | accepté |
 | [0007](0007-criticite-des-commandes-et-posture.md) | Criticité des commandes et alertes de posture (CHG-003, CHG-005) | accepté |
+| [0008](0008-seuils-de-coherence-interne.md) | Seuils de la cohérence interne d'un drone (CHG-007) | accepté |

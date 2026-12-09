@@ -12,15 +12,13 @@ position (0, 0) ignorée (pas encore de fix GPS), distance minimale (bruit GPS),
 intervalle minimal (un petit écart divisé par un temps quasi nul).
 """
 
-import math
 from dataclasses import dataclass
 from datetime import datetime
 
 from chergui.alerts import Alert
 from chergui.config import ConfigError
+from chergui.geo import haversine_m
 from chergui.rules.base import Observation, Rule
-
-EARTH_RADIUS_M = 6_371_008.8
 
 
 @dataclass
@@ -29,15 +27,6 @@ class _LastFix:
     lon: float
     time_boot_ms: int
     received_at: datetime
-
-
-def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Renvoie la distance en mètres entre deux points (degrés), sur une Terre sphérique."""
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    dphi = phi2 - phi1
-    dlambda = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
-    return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(a)))
 
 
 class GpsJump(Rule):

@@ -326,3 +326,19 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   (la consigne disait link_id/sysid ; le compid en plus évite de mêler deux composants).
 - **À relire** : l'heuristique « attendue / anormale » suppose un routeur unique par segment ;
   angles morts dans TM-011 (rejeu non signé hors fenêtre).
+
+## 2026-12-09 — B1 : cohérence interne d'un drone (CHG-007)
+
+- **Fait** : `rules/internal_consistency.py` : position GPS ↔ estimée, vitesse GPS ↔ VFR_HUD,
+  variation de l'écart altitude GPS ↔ baro (repli sur l'altitude estimée), divergence
+  durable (5 s), une alerte par épisode et par contrôle ; `geo.py` (distance, décalage
+  nord/est, altitude-pression) ; flux `MAV1_RAW_SENS` ajouté au labo (SCALED_PRESSURE).
+  ADR-0008 (seuils justifiés), docs/alert-format.md.
+- **Vérifié** : 60 s de trafic normal : 0 détection ; `SIM_GPS1_ALT_OFS = 60` sur drone1 :
+  CHG-007 `altitude` (60 m, source baro) au bout de 5 s ; démo 4/4, ligne de base 0.
+- **Choix** : comparaison de **variations** pour l'altitude (l'altitude-pression dépend de la
+  météo), référence lente (600 s) figée pendant une divergence.
+- **Erreur de mesure corrigée** : un premier « 76 détections » comptait tout le fichier
+  d'alertes (démos précédentes), pas la fenêtre de 60 s.
+- **À relire** : seuils (ADR-0008) ; le test sur l'enregistrement est faible (un seul bloc,
+  donc une seule heure de réception) : la validation réelle est celle du labo.

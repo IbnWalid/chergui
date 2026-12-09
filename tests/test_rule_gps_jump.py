@@ -10,8 +10,9 @@ from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
 from chergui.config import ConfigError, load_config
 from chergui.engine import RuleEngine
+from chergui.geo import haversine_m
 from chergui.rules.base import Observation
-from chergui.rules.gps_jump import GpsJump, haversine_m
+from chergui.rules.gps_jump import GpsJump
 from chergui.sensor import watch
 
 REPO = Path(__file__).parent.parent

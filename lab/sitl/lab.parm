@@ -6,3 +6,5 @@ MAV1_POSITION 4
 MAV1_EXTRA1 4
 MAV1_EXTRA2 4
 MAV1_EXT_STAT 2
+# Capteurs bruts (SCALED_PRESSURE : altitude baro, comparée au GPS par CHG-007).
+MAV1_RAW_SENS 2
