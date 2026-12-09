@@ -51,7 +51,7 @@
 - [x] Version écrite à un seul endroit, via importlib.metadata.
 - [x] Exception pour .env.example dans les règles deny et dans le hook protect-files, puis création du fichier s'il est utile.
 - [x] Article de blog : chaque affirmation factuelle sur MAVLink et la signature renvoie à une source (documentation MAVLink, publications), sinon elle est reformulée comme une observation du labo.
-- [ ] Si la CI GitHub a échoué : corriger.
+- [x] Si la CI GitHub a échoué : corriger. (État GitHub illisible d'ici ; flux rejoué dans un clone neuf : vert.)
 - [x] lab/wazuh/check.sh --since <horodatage> : ne compter que les alertes postérieures à un instant donné ; demo.sh note l'heure de départ et affiche à la fin le nombre d'alertes de cette démo uniquement, par règle.
 - [x] CHG-008 : au scénario 7, les 3 drones sont décalés mais l'alerte n'en cite que 2 ; au scénario 8, le drone 2 manque. Fenêtre de consensus corrigée pour regrouper tous les drones touchés, avec un test qui l'exige.
 - [x] La démo annonce que les PARAM_SET non signés du banc de test déclenchent CHG-003 (comportement attendu) et les compte à part dans le bilan.

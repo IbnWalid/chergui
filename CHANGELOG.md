@@ -8,6 +8,21 @@ Le détail tâche par tâche est dans [docs/JOURNAL.md](docs/JOURNAL.md).
 
 ## [Non publié]
 
+## [0.5.1] - 2026-12-09
+
+### Corrigé
+- Tableau de bord : en-tête `Host` unique et exactement `127.0.0.1:PORT` ou `localhost:PORT` (DNS rebinding).
+- CHG-007 mesure ses durées sur l'horloge du drone : fonctionne aussi en analyse de fichier.
+- CHG-008 regroupe tous les drones touchés dans une même alerte (épisode `gather_s`).
+- Dédoublonnage : une trame identique après un tour complet de `seq` n'est plus un faux rejeu.
+
+### Ajouté
+- `lab/wazuh/check.sh --since` ; bilan de la démo par scénario et par règle, CHG-003 du banc de test comptées à part.
+- Sources de l'article de blog ; exception `.env.example` (hook et règles deny).
+
+### Modifié
+- Version lue par `importlib.metadata` (seule source : `pyproject.toml`).
+
 ## [0.5.0] - 2026-12-09
 
 Phase 3 : vue flotte, posture, tableau de bord.
@@ -86,4 +101,5 @@ Phase 1 : socle.
   sortie JSON ; ADR et modèle de menaces.
 
 [Non publié]: https://github.com/IbnWalid/chergui/compare/v0.5.0...HEAD
+[0.5.1]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.1
 [0.5.0]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.0

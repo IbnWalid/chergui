@@ -594,3 +594,18 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   d'un paramètre `SIM_*` est marquée « (banc de test, attendu) » et comptée à part.
 - **À relire** : le filtre « banc de test » repose sur le préfixe `SIM_` ; un vrai
   `PARAM_SET` non signé d'un paramètre de vol reste compté normalement.
+
+## 2026-12-09 — v0.5.1 : CI GitHub
+
+- **Constat** : impossible de lire l'état des exécutions GitHub d'ici (dépôt privé, `gh`
+  absent, API publique : 404). Le flux CI a donc été **rejoué à l'identique** dans un
+  clone neuf (fichiers non suivis absents, comme sur GitHub) : `uv sync --frozen`,
+  `uv run --frozen pytest` (404 tests passent), `pre-commit run --all-files
+  --show-diff-on-failure` (code de sortie 0). Rien à corriger localement.
+- **À relire** : vérifier l'onglet Actions après le push ; une différence propre à GitHub
+  (réseau pour pip-audit, `jq` absent : les tests du hook sont alors sautés) reste possible.
+
+## 2026-12-09 — v0.5.1 : version
+
+- **Fait** : 0.5.1 dans `pyproject.toml` (seule source), `uv.lock`, `CHANGELOG.md` ;
+  étiquette locale annotée `v0.5.1`. Rien n'est poussé.
