@@ -36,3 +36,26 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **Dépendances** : aucune côté Python. Images de base `debian:bookworm-slim`.
 - **À relire** : la première construction de l'image SITL prend 10 à 20 min ; la v4 de
   mavlink-router date de 2022 ; les IP du réseau du labo sont fixes (172.28.0.0/24).
+
+## 2026-12-09 — Capteur v0 : écoute passive, une ligne JSON par message
+
+- **Fait** : `chergui listen --source udp:…|tcp:…|file:…` ; champs `timestamp`
+  (réception, UTC), `sysid`, `compid`, `type`, `signed`. Service `capteur` ajouté au
+  labo (image `Dockerfile` à la racine, uv + `uv.lock`, non-root) : le routeur lui
+  pousse le flux en UDP (`docker compose -f lab/compose.yaml logs -f capteur`).
+- **Choix** : le capteur ouvre lui-même ses sockets et donne les octets à un analyseur
+  pymavlink créé **sans fichier de sortie** (passif par construction, plutôt que
+  `mavutil.mavlink_connection`, qui sait émettre). `signed` est lu dans
+  `incompat_flags` : sans clé, pymavlink répond toujours `get_signed() == False`.
+  Il signifie donc « signature présente », pas « signature valide ».
+- **Essais** : `shutdown(SHUT_WR)` sur la source TCP aurait garanti côté système
+  qu'aucune écriture n'est possible, mais mavlink-router coupe alors la connexion
+  (vu dans ses journaux). Retiré : la source UDP reste le mode unidirectionnel
+  recommandé. Revue : `| head` était signalé comme une panne de source (BrokenPipe),
+  corrigé et testé. Fuzzing ponctuel (3000 trames corrompues) : aucune exception.
+- **Dépendance** : `pymavlink` 2.4.50 (bibliothèque officielle MAVLink/ArduPilot, LGPLv3,
+  publiée régulièrement ; alternatives écartées : analyseur maison = réinventer les CRC
+  et dialectes, MAVSDK = lourd et orienté commande). Transitives : `lxml`, `fastcrc`.
+- **À relire** : `fastcrc` est un petit projet à un seul mainteneur (dépendance de
+  pymavlink, non choisie) ; en rejeu de fichier, tous les messages d'un bloc de 64 Ko
+  ont le même horodatage (heure de lecture, pas heure d'origine).

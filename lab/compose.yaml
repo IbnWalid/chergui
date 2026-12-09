@@ -1,4 +1,4 @@
-# Labo Chergui : 3 drones ArduCopter simulés (SITL) + routeur MAVLink.
+# Labo Chergui : 3 drones ArduCopter simulés (SITL) + routeur MAVLink + capteur.
 # Lancement : ./lab/up.sh   Arrêt : ./lab/down.sh
 #
 # Réseaux :
@@ -53,6 +53,26 @@ services:
     <<: *drone
     environment: { SYSID: "3", ROUTER_ADDR: "172.28.0.10:14553", HOME_POS: "33.5727,-7.5905,10,180" }
     networks: { labnet: { ipv4_address: 172.28.0.23 } }
+
+  # Capteur Chergui : reçoit en UDP la copie du flux poussée par le routeur
+  # et écrit une ligne JSON par message (docker compose logs -f capteur).
+  capteur:
+    image: chergui-capteur:dev
+    build:
+      context: ..
+    restart: unless-stopped
+    depends_on: [router]
+    command: ["listen", "--source", "udp:0.0.0.0:14560"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: { labnet: { ipv4_address: 172.28.0.100 } }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
 
 networks:
   labnet:

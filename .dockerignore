@@ -1,0 +1,13 @@
+# Contexte de construction minimal : ni secrets, ni historique, ni environnements locaux
+.git
+.env
+.env.*
+secrets/
+.venv/
+.claude/
+lab/
+docs/
+tests/
+**/__pycache__
+.pytest_cache/
+.ruff_cache/
