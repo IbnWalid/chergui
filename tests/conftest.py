@@ -20,9 +20,12 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 FIXED_TIME = datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC)
 
 
-def make_heartbeat(sysid: int = 1, compid: int = 1, *, signed: bool = False) -> bytes:
-    """Renvoie les octets d'une trame HEARTBEAT MAVLink2, signée ou non."""
+def make_heartbeat(
+    sysid: int = 1, compid: int = 1, *, signed: bool = False, seq: int = 0, custom_mode: int = 0
+) -> bytes:
+    """Renvoie les octets d'une trame HEARTBEAT MAVLink2, signée ou non (``seq`` au choix)."""
     packer = mavlink.MAVLink(None, srcSystem=sysid, srcComponent=compid)
+    packer.seq = seq
     if signed:
         # Clé de test factice (32 octets nuls) : sert seulement à produire un bloc de signature.
         packer.signing.secret_key = bytes(32)
@@ -32,7 +35,7 @@ def make_heartbeat(sysid: int = 1, compid: int = 1, *, signed: bool = False) -> 
         type=mavlink.MAV_TYPE_QUADROTOR,
         autopilot=mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA,
         base_mode=0,
-        custom_mode=0,
+        custom_mode=custom_mode,
         system_status=mavlink.MAV_STATE_STANDBY,
         mavlink_version=3,
     )

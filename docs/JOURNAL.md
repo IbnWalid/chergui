@@ -539,3 +539,20 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **Écarté** : l'article de Kwon et al. (IEEE Access, 2018) n'a pas pu être vérifié
   (page IEEE inaccessible) ; il n'est pas cité.
 - **À relire** : l'article fait maintenant environ 1 600 mots, sources comprises.
+
+## 2026-12-09 — v0.5.1 : faux rejeu après un tour de `seq` (trouvé pendant la mesure)
+
+- **Constat** (démo, scénario 4) : CHG-006 « trame SIMSTATE de sysid 1 reçue à nouveau à
+  l'identique 1,76 s plus tard ». Débit normal mesuré : 41 trames/s par drone, `seq` (un
+  octet) fait le tour en 6,2 s. Quand MAVProxy se connecte, il relève les débits : le tour
+  passe sous la fenêtre de dédoublonnage (2 s), et un drone immobile renvoie une trame
+  identique octet pour octet. Faux positif du capteur.
+- **Corrigé** : `Deduplicator` compte les trames distinctes par émetteur ; si l'émetteur en
+  a produit au moins 255 autres depuis la première apparition, c'est une nouvelle émission.
+  3 tests (dont un qui échouait avant) ; angle mort ajouté à TM-011 (rejeu non signé
+  différé de 255 trames).
+- **Autre constat, non corrigé** : au scénario 1, CHG-006 sur les AHRS des drones 1 et 3.
+  Diagnostic par une sonde temporaire qui affichait les chemins : le routeur envoie deux
+  fois la même trame sur le même chemin (routeur → drone4) quand deux extrémités partagent
+  le sysid 2. La répétition est réelle sur le réseau, conséquence de l'identifiant
+  dupliqué ; la cause exacte dans mavlink-router n'est pas établie. La démo l'annonce.

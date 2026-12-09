@@ -5,7 +5,7 @@
 """
 
 import json
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -41,6 +41,18 @@ class SensorStats:
         return self.expected_copies + self.abnormal_repeats
 
 
+SEQ_CYCLE = 256  # seq tient sur un octet : il revient à la même valeur toutes les 256 trames
+
+
+def frame_emitter(frame: bytes) -> tuple[int, int]:
+    """(sysid, compid) lus dans l'en-tête brut d'une trame MAVLink 1 ou 2."""
+    if frame[:1] == b"\xfd" and len(frame) > 6:
+        return frame[5], frame[6]
+    if len(frame) > 4:
+        return frame[3], frame[4]
+    return 0, 0
+
+
 EXPECTED = "expected"
 ABNORMAL = "abnormal"
 
@@ -52,6 +64,7 @@ class _Sighting:
     first_seen: datetime
     first_flow: Flow | None
     flows: set
+    emitter_count: int = 0  # trames distinctes de l'émetteur à la première apparition
 
 
 class Deduplicator:
@@ -64,7 +77,12 @@ class Deduplicator:
     Une répétition est **anormale** si elle reprend un chemin déjà vu, si elle
     vient d'un tiers, ou si la source ne donne pas de chemin (UDP, TCP, fichier :
     une même trame n'y arrive jamais deux fois en fonctionnement normal).
-    Deux envois légitimes d'un même émetteur diffèrent au moins par ``seq``.
+    Deux envois légitimes d'un même émetteur diffèrent au moins par ``seq``…
+    sauf quand ``seq`` (un octet) a fait le tour : un drone immobile qui émet vite
+    (≈ 150 trames/s quand une station sol augmente les débits) renvoie, 1,7 s plus
+    tard, une trame identique octet pour octet (ex. ``SIMSTATE``). Si l'émetteur a
+    produit au moins ``SEQ_CYCLE - 1`` autres trames distinctes depuis la première
+    apparition, la trame est une **nouvelle émission**, pas une répétition (v0.5.1).
     """
 
     def __init__(self, window_s: float, max_entries: int = 50_000) -> None:
@@ -72,13 +90,21 @@ class Deduplicator:
         self.window_s = window_s
         self.max_entries = max_entries
         self._seen: OrderedDict[bytes, _Sighting] = OrderedDict()
+        self._emitted: Counter[tuple[int, int]] = Counter()  # trames distinctes par émetteur
 
     def classify(self, frame: bytes, now: datetime, flow: Flow | None = None) -> str | None:
         """Renvoie ``None`` (première vue), ``"expected"`` ou ``"abnormal"``."""
         self._expire(now)
         sighting = self._seen.get(frame)
+        emitter = frame_emitter(frame)
+        if sighting is not None and (
+            self._emitted[emitter] - sighting.emitter_count >= SEQ_CYCLE - 1
+        ):
+            del self._seen[frame]  # seq a fait le tour : nouvelle émission légitime
+            sighting = None
         if sighting is None:
-            self._seen[frame] = _Sighting(now, flow, {flow})
+            self._emitted[emitter] += 1
+            self._seen[frame] = _Sighting(now, flow, {flow}, self._emitted[emitter])
             if len(self._seen) > self.max_entries:
                 self._seen.popitem(last=False)
             return None

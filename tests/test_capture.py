@@ -103,6 +103,39 @@ def test_deduplicator_window():
     assert dedup.classify(frame, FIXED_TIME + timedelta(seconds=3.5)) is None
 
 
+def test_identical_frame_after_seq_wrap_is_a_new_emission():
+    """Démo, scénario 4 : drone immobile, débit relevé par la station sol (≈ 150 trames/s).
+    seq fait le tour en 1,7 s ; la trame SIMSTATE revient identique octet pour octet.
+    Après 255 autres trames distinctes du même émetteur, ce n'est pas une répétition."""
+    dedup = Deduplicator(window_s=2)
+    simstate = make_heartbeat(seq=7)
+    assert dedup.classify(simstate, FIXED_TIME, (DRONE1, ROUTER1)) is None
+    for seq in range(8, 8 + 255):
+        other = make_heartbeat(seq=seq % 256, custom_mode=1)
+        dedup.classify(other, FIXED_TIME + timedelta(seconds=1), (DRONE1, ROUTER1))
+    later = FIXED_TIME + timedelta(seconds=1.76)
+    assert dedup.classify(simstate, later, (DRONE1, ROUTER1)) is None
+    assert dedup.classify(simstate, later, (ROUTER2, DRONE2)) == "expected"
+
+
+def test_identical_frame_before_seq_wrap_is_still_abnormal():
+    dedup = Deduplicator(window_s=2)
+    frame = make_heartbeat(seq=7)
+    dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1))
+    for seq in range(8, 8 + 200):  # 200 trames seulement : seq n'a pas fait le tour
+        dedup.classify(make_heartbeat(seq=seq, custom_mode=1), FIXED_TIME, (DRONE1, ROUTER1))
+    assert dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1)) == "abnormal"
+
+
+def test_other_emitters_do_not_count_toward_the_seq_cycle():
+    dedup = Deduplicator(window_s=2)
+    frame = make_heartbeat(1, seq=7)
+    dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1))
+    for seq in range(300):
+        dedup.classify(make_heartbeat(2, seq=seq % 256, custom_mode=seq // 256), FIXED_TIME)
+    assert dedup.classify(frame, FIXED_TIME, (DRONE1, ROUTER1)) == "abnormal"
+
+
 def test_deduplicator_is_bounded():
     dedup = Deduplicator(window_s=60, max_entries=10)
     for i in range(50):
