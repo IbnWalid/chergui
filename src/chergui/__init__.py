@@ -3,4 +3,4 @@
 Le capteur observe et alerte. Il n'émet jamais de message MAVLink.
 """
 
-__version__ = "0.0.1"
+__version__ = "0.5.0"

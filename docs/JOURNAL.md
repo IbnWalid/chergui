@@ -443,3 +443,13 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **Limite restante, notée** : en lecture de fichier, CHG-007 ne peut pas mesurer une
   durée (`hold_s`) et reste muet ; l'analyse hors ligne de CHG-007 demanderait
   l'horodatage des messages (format d'enregistrement à faire évoluer).
+
+## 2026-12-09 — E2 : version 0.5.0
+
+- **Fait** : `CHANGELOG.md` (Keep a Changelog : 0.0.1, 0.1.0, 0.5.0) ; version 0.5.0 dans
+  `pyproject.toml`, `chergui/__init__.py` et `uv.lock` ; étiquette **locale** annotée
+  `v0.5.0` sur `dev` (rien n'est poussé).
+- **Choix** : 0.1.0 n'a jamais été étiquetée ; elle figure au journal des modifications
+  pour l'historique, sans étiquette créée a posteriori.
+- **À relire** : la version est écrite à deux endroits (`pyproject.toml` et
+  `__init__.py`) ; `importlib.metadata.version("chergui")` éviterait le doublon.

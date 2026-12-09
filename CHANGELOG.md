@@ -1,0 +1,89 @@
+# Journal des modifications
+
+Toutes les évolutions notables de Chergui. Format :
+[Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
+[sémantiques](https://semver.org/lang/fr/) (avant 1.0, une version mineure peut
+changer le format de configuration ; le format des alertes reste `format_version: 1`).
+Le détail tâche par tâche est dans [docs/JOURNAL.md](docs/JOURNAL.md).
+
+## [Non publié]
+
+## [0.5.0] - 2026-12-09
+
+Phase 3 : vue flotte, posture, tableau de bord.
+
+### Ajouté
+
+- **CHG-005 « liaison sans signature »** (catégorie `posture`) : une alerte par liaison,
+  répétée au plus une fois par heure ; niveau 10 si la flotte attend la signature.
+- **CHG-006 « rejeu probable »** : trame répétée à l'identique (hors recopies attendues
+  du routeur) et horodatage de signature qui recule sur un flux (sysid, compid, link_id).
+- **CHG-007 « cohérence interne »** : GPS contre position estimée, vitesse sol et altitude
+  barométrique ; divergence durable (5 s) au-delà de seuils justifiés (ADR-0008).
+- **CHG-008 « consensus de flotte GNSS »** : même décalage GPS, ou même dégradation
+  (satellites, HDOP), sur plusieurs drones à la fois : alerte de flotte (leurrage ou
+  brouillage probable) avec drones touchés et zone.
+- Criticité des commandes (lecture, contrôle, critique) et clé de flotte
+  `signing_expected` par drone (ADR-0007) ; `signing_key_rotated` pour l'âge de clé.
+- **`chergui audit`** : rapport de posture par liaison (MAVLink 1/2, part signée,
+  link_id, commandes non signées par criticité, âge de clé déclaré), note A à E
+  (ADR-0009), JSON ou Markdown.
+- **`chergui dashboard`** : tableau de bord web en lecture seule sur 127.0.0.1 (carte
+  locale des drones, posture, alertes, indicateur de flotte), bibliothèque standard
+  seule, CSP stricte (ADR-0010).
+- Champ `rule.category` (`detection` ou `posture`) dans les alertes (ajout compatible).
+- Labo : scénarios 5 à 8 (rejeu analysé hors ligne, incohérence d'un drone, leurrage
+  et brouillage simulés sur la flotte), démo à 8 scénarios ; flux baromètre des SITL.
+- Wazuh : règles pour CHG-005 à CHG-008, règles enfants par niveau, test par
+  `wazuh-logtest` (`wazuh/tests/`), script `lab/wazuh/reload-rules.sh`.
+- Modèle de menaces : TM-011 (rejeu), TM-012 (tableau de bord), TM-013 (GNSS).
+
+### Modifié
+
+- **CHG-003** ne signale plus que les commandes de contrôle et critiques (les demandes
+  de lecture comme `GET_HOME_POSITION` ne sont plus des alertes) ; niveaux 6 / 8, ou
+  10 / 12 si la signature est attendue.
+- **Capteur durci** : démarre avec `NET_RAW`, ouvre la capture puis abandonne tout
+  privilège (`--drop-privileges`, UID 1001, aucune capacité) ; conteneur en lecture
+  seule, `cap_drop: ALL`, `no-new-privileges`, limites mémoire, CPU et processus.
+- `--dedup-window` distingue les recopies attendues du routeur (une par destinataire)
+  des répétitions anormales, transmises à CHG-006 ; le bilan compte les deux.
+- Démo : la ligne de base compte les alertes de détection ; la posture est affichée à part.
+
+### Corrigé
+
+- CHG-003 ignorait la cible de `MANUAL_CONTROL` (champ `target`).
+- CHG-008 mesure le temps avec l'horloge du drone : en analyse de fichier, un vol en
+  formation n'est plus pris pour un leurrage.
+
+## [0.1.0] - 2026-12-09
+
+Phase 2 : capteur v0.1 (version non étiquetée dans Git).
+
+### Ajouté
+
+- Moteur de règles avec anti-répétition, format d'alerte JSON documenté, flotte en YAML.
+- Règles CHG-001 (émetteur inconnu), CHG-002 (identifiant dupliqué), CHG-003 (commande
+  non signée), CHG-004 (saut GPS).
+- Capteur en sonde réseau passive (`capture:`, ADR-0005) dans le labo.
+- Intégration Wazuh : décodeur, règles 100200-100204, Wazuh single-node dans le labo.
+- Scénarios de labo 1 à 4 et démo (`lab/demo.sh`).
+
+### Corrigé
+
+- Revue de la phase 1 : champ `signature_present`, contrôle de la charte en pre-commit,
+  pip-audit, CI ; tests de propriétés du décodeur.
+
+## [0.0.1] - 2026-12-09
+
+Phase 1 : socle.
+
+### Ajouté
+
+- Squelette du dépôt (uv, pre-commit, gitleaks, ruff, charte défensive, licence).
+- Labo de 3 drones ArduCopter SITL et mavlink-router.
+- Capteur v0 : écoute MAVLink passive (UDP, TCP, fichier), décodeur résistant,
+  sortie JSON ; ADR et modèle de menaces.
+
+[Non publié]: https://github.com/IbnWalid/chergui/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.0
