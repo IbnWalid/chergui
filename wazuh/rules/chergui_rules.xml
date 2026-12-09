@@ -1,0 +1,46 @@
+<!--
+  Chergui : règles Wazuh pour les alertes du capteur MAVLink.
+  Plage d'identifiants réservée aux règles locales : 100200-100299.
+  Le niveau Wazuh reprend le niveau proposé par le capteur (rule.level, échelle 0-15) :
+  la décision de gravité reste documentée à un seul endroit (docs/alert-format.md).
+  Ces règles n'ont AUCUNE réponse active : Wazuh affiche, il n'agit pas sur la flotte.
+-->
+<group name="chergui,mavlink,ids,">
+
+  <!-- Toute alerte du capteur. Seule, elle signale une règle Chergui pas encore
+       cartographiée ici (ex. nouvelle règle du capteur) : visible plutôt que perdue. -->
+  <rule id="100200" level="6">
+    <decoded_as>chergui</decoded_as>
+    <field name="sensor">^chergui$</field>
+    <description>Chergui : alerte $(rule.id) (règle non cartographiée dans Wazuh)</description>
+  </rule>
+
+  <rule id="100201" level="10">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-001$</field>
+    <description>Chergui CHG-001 : émetteur MAVLink inconnu (sysid $(sysid), compid $(compid))</description>
+    <group>chergui_unknown_emitter,</group>
+  </rule>
+
+  <rule id="100202" level="12">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-002$</field>
+    <description>Chergui CHG-002 : identifiant MAVLink dupliqué probable (sysid $(sysid))</description>
+    <group>chergui_duplicate_id,</group>
+  </rule>
+
+  <rule id="100203" level="8">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-003$</field>
+    <description>Chergui CHG-003 : commande MAVLink non signée vers sysid $(evidence.target_system)</description>
+    <group>chergui_unsigned_command,</group>
+  </rule>
+
+  <rule id="100204" level="10">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-004$</field>
+    <description>Chergui CHG-004 : saut GPS (sysid $(sysid))</description>
+    <group>chergui_gps_jump,</group>
+  </rule>
+
+</group>

@@ -1,0 +1,84 @@
+# Wazuh dans le labo
+
+Wazuh 4.14.11 en **single-node** (manager, indexeur, tableau de bord), d'après
+[wazuh-docker](https://github.com/wazuh/wazuh-docker) : services `wazuh.*` du
+profil Compose `wazuh` dans [`../compose.yaml`](../compose.yaml). Le manager
+lit le fichier d'alertes du capteur (volume `chergui-alerts`, lecture seule) et
+applique [le décodeur et les règles Chergui](../../wazuh/).
+
+```bash
+./lab/up.sh                 # labo (drones, routeur, capteur)
+./lab/wazuh/up.sh           # Wazuh : 1re fois, génère certificats et mots de passe
+./lab/scenarios/02-station-sol-inconnue.sh   # une alerte, par exemple
+./lab/wazuh/check.sh        # décompte des alertes Chergui arrivées dans l'indexeur
+```
+
+Tableau de bord : <https://127.0.0.1:8443>, utilisateur `admin`, mot de passe
+dans `lab/wazuh/secrets/wazuh.env` (`grep INDEXER_PASSWORD lab/wazuh/secrets/wazuh.env`).
+Le certificat est signé par l'autorité locale du labo : le navigateur avertit,
+c'est attendu. Alertes : menu **Threat Hunting** (ou **Discover**, index
+`wazuh-alerts-*`), filtre `rule.groups: chergui`.
+
+Ressources : environ 3 Go de mémoire (indexeur 2 Go dont 1 Go de tas Java,
+manager 1,5 Go, tableau de bord 1 Go au plus), 8 Go de disque pour les images.
+
+## vm.max_map_count (WSL2)
+
+L'indexeur (OpenSearch) refuse de démarrer si `vm.max_map_count` < 262144 ;
+`lab/wazuh/up.sh` le vérifie et s'arrête avec un message clair.
+
+**Important avec Docker Desktop** : les conteneurs tournent dans la VM de Docker
+Desktop, pas dans votre distribution Ubuntu. Vérifier la valeur **vue par les
+conteneurs** :
+
+```bash
+docker run --rm --entrypoint cat wazuh/wazuh-indexer:4.14.11 /proc/sys/vm/max_map_count
+```
+
+Sur la machine de développement : 262144, rien à faire.
+Si la valeur est plus basse :
+
+- **Temporaire** (jusqu'au prochain redémarrage de WSL), depuis PowerShell :
+  `wsl -d docker-desktop -u root sysctl -w vm.max_map_count=262144`
+  (Docker Desktop récent : la distribution peut ne pas être accessible ; utiliser alors la solution durable).
+- **Durable** : dans `%UserProfile%\.wslconfig` (Windows), puis `wsl --shutdown`
+  et redémarrer Docker Desktop :
+
+  ```ini
+  [wsl2]
+  kernelCommandLine = "sysctl.vm.max_map_count=262144"
+  ```
+
+  Ce paramètre du noyau WSL2 vaut pour toutes les distributions, y compris celle de Docker Desktop.
+- Docker Engine installé **dans** Ubuntu (sans Docker Desktop) :
+  `sudo sysctl -w vm.max_map_count=262144`, et
+  `echo vm.max_map_count=262144 | sudo tee /etc/sysctl.d/99-wazuh.conf` pour le garder.
+
+## Secrets et certificats
+
+`lab/wazuh/init.sh` (appelé par `up.sh`, une seule fois) génère :
+
+- `certs/` : une autorité locale et un certificat par composant (openssl ; la clé
+  de l'autorité est supprimée aussitôt) ;
+- `secrets/wazuh.env` : mots de passe aléatoires de l'indexeur (`admin`), du
+  compte de service du tableau de bord et de l'API (`wazuh-wui`) ;
+- `secrets/internal_users.yml` : leurs empreintes bcrypt, calculées par l'outil
+  officiel de l'image de l'indexeur.
+
+Rien de cela n'est versionné (`.gitignore`) ; le script n'affiche aucun secret.
+Les mots de passe de démonstration publiés par Wazuh ne sont **jamais** utilisés.
+Repartir de zéro : `./lab/down.sh`, puis
+`docker compose -f lab/compose.yaml --profile wazuh down -v` (efface les données
+Wazuh), supprimer `lab/wazuh/certs/` et `lab/wazuh/secrets/`, relancer `up.sh`.
+
+Limite : les clés privées sont lisibles par l'uid 1000 (celui des conteneurs
+indexeur et tableau de bord). Si votre uid n'est pas 1000, adapter les
+propriétaires de `certs/` (`sudo chown 1000 lab/wazuh/certs/*-key.pem`).
+
+## Choix (voir ADR-0006)
+
+- Réseau `siem` séparé de `labnet` : Wazuh n'a aucune route vers les drones.
+- Seul port publié : le tableau de bord, sur 127.0.0.1. Pas d'enrôlement d'agent
+  (1514/1515), pas d'API ni d'indexeur exposés.
+- Images épinglées par digest ; détection de vulnérabilités désactivée (inutile
+  sans agent, gourmande en téléchargements).

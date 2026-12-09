@@ -75,6 +75,11 @@ la sécurité des autopilotes eux-mêmes, le poste de développement.
   coupe la connexion si on le fait (constaté).
 - **Capteur → consommateur (stdout JSON)** : champs typés (`int`, `bool`, nom de
   type issu du dialecte ou `UNKNOWN_<id>`), sérialisés par `json.dumps`.
+- **Capteur → Wazuh (fichier `alerts.json`, volume partagé, ADR-0006)** : le
+  manager lit le fichier en lecture seule. Intégrité dépendante du volume (un
+  processus qui peut y écrire peut forger des alertes) ; pas de rotation.
+- **Hôte → tableau de bord Wazuh (HTTPS 127.0.0.1:8443)** : authentification par
+  mot de passe généré (`lab/wazuh/init.sh`), TLS par une autorité locale.
 - **Hôte → routeur du labo (TCP 127.0.0.1:5760)** : station sol ou outil local ;
   peut envoyer des commandes **aux drones simulés**.
 - **Chaîne d'approvisionnement → construction** : PyPI (pymavlink, lxml, fastcrc,
@@ -186,6 +191,7 @@ flowchart LR
 | TM-007 | Contributeur | Accès en écriture au dépôt | Commit d'un secret | Fuite | Dépôt | gitleaks en pre-commit, `.gitignore`, règles de refus de lecture `.env*` | gitleaks local contournable (`--no-verify`) | gitleaks aussi en CI à l'ouverture d'une PR | Alerte de secret scanning GitHub | faible | moyenne | low |
 | TM-008 | Utilisateur local | Labo lancé | Commandes vers les drones simulés via 127.0.0.1:5760 | Faux trafic dans les tests | Exactitude (labo) | Port publié en 127.0.0.1, réseau interne (`lab/compose.yaml`) | Aucune | Laisser tel quel ; ne jamais publier ce port sur 0.0.0.0 | — | faible | faible | low |
 | TM-009 | Attaquant ayant compromis le capteur | Exécution de code dans le conteneur capteur (ex. faille du décodeur ou d'une dépendance) | Utiliser `CAP_NET_RAW` pour forger des paquets sur le segment des drones | Le capteur devient un point d'injection | Propriété passive, flotte | Root du conteneur avec la seule capacité `NET_RAW`, `cap_drop: ALL`, lecture seule, `no-new-privileges`, limites CPU/mémoire ; aucun code d'émission (test AST, hook de charte) | Une capacité brute suffit à émettre si du code arbitraire s'exécute | En production : sonde sur un port miroir/tap **sans chemin de retour** (interface en réception seule, câble tap passif) ; seccomp interdisant `sendto`/`sendmsg` ; abandon de la capacité après ouverture de la socket | Tout paquet émis depuis l'hôte de la sonde est une anomalie | faible | haute | medium |
+| TM-010 | Processus ayant accès au volume d'alertes | Écriture dans `chergui-alerts` | Forger, effacer ou tronquer des alertes | SIEM trompé ou aveugle | Intégrité des alertes | Volume monté en lecture seule côté Wazuh ; seul le capteur l'écrit (lab) | Pas de signature des lignes, pas de rotation, pas d'alerte si le fichier cesse de grossir | Agent Wazuh sur l'hôte du capteur, fichier en ajout seul (`chattr +a`), alerte Wazuh « aucune donnée du capteur depuis N min » (heartbeat du capteur à ajouter) | Absence de ligne pendant une durée anormale | faible | moyenne | low |
 
 ## Calibrage de la criticité
 

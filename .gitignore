@@ -19,3 +19,6 @@ __pycache__/
 dist/
 build/
 .hypothesis/
+
+# Labo Wazuh : certificats générés par lab/wazuh/init.sh
+lab/wazuh/certs/

@@ -229,3 +229,25 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : capteur root **dans le conteneur** avec la seule capacité `NET_RAW` (Docker ne
   donne pas de capacités à un non-root) ; `param forceload` de MAVProxy pour le glitch GPS ;
   le scénario 2 produit aussi une CHG-003 (MAVProxy demande la position de départ au drone 1).
+
+## 2026-12-09 — Wazuh single-node (tâche 9, vérification finale en attente)
+
+- **Fait** : `wazuh/` (décodeur `chergui`, règles 100200-100204, README) ; profil Compose
+  `wazuh` (manager, indexeur, tableau de bord 4.14.11 épinglés par digest, réseau `siem`
+  séparé, tableau de bord seul publié sur 127.0.0.1:8443) ; `lab/wazuh/` (`ossec.conf`
+  officiel + `localfile`, `init.sh`, `up.sh`, `check.sh`, README avec `vm.max_map_count` WSL2).
+  ADR-0006, TM-010.
+- **Vérifié** : dans un manager jetable (sans secrets), les 4 alertes réelles du labo
+  traversent `localfile` → décodeur `chergui` → 100201-100204, niveaux 10/12/8/10 ; une règle
+  inconnue tombe sur 100200 ; une ligne étrangère n'est pas décodée. `vm.max_map_count` =
+  262144 dans la VM Docker.
+- **Découvertes** : le décodeur `json` intégré l'emporte toujours sur un décodeur local pour
+  une ligne JSON brute, d'où l'en-tête `out_format … chergui:` ; `hash.sh` exige
+  `OPENSEARCH_JAVA_HOME` ; une règle « sœur » de garde (100299) ne se déclenchait jamais
+  (premier enfant gagnant), remplacée par le filet 100200.
+- **Bloqué (secret)** : lancer `init.sh` (génération des mots de passe) a été refusé par le
+  mode auto ; non contourné. Les certificats du labo avaient déjà été créés par le premier
+  appel (clé de l'autorité supprimée). **À faire par Amine** : `./lab/wazuh/up.sh`, puis
+  `./lab/wazuh/check.sh` après un scénario, et vérifier le tableau de bord. Case non cochée.
+- **À relire** : `init.sh` (aucun secret affiché ? génération des certificats), les DN dans
+  `wazuh.indexer.yml`, le choix fichier plutôt que syslog réseau (ADR-0006).

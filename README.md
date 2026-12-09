@@ -54,6 +54,9 @@ uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin | jq -r .typ
 uv run chergui watch --source tcp:127.0.0.1:5760 --config lab/fleet.yaml
 ```
 
+Wazuh (SIEM) à côté du labo : `./lab/wazuh/up.sh`, puis <https://127.0.0.1:8443>
+(voir [lab/wazuh/README.md](lab/wazuh/README.md), dont le réglage `vm.max_map_count` pour WSL2).
+
 Arrêter le labo : `./lab/down.sh`.
 
 ## Architecture
@@ -68,12 +71,13 @@ Arrêter le labo : `./lab/down.sh`.
 
 | Module | Rôle |
 |--------|------|
-| `src/chergui/sources.py` | Sources UDP / TCP / fichier, en lecture seule |
+| `src/chergui/sources.py` | Sources UDP / TCP / fichier / capture réseau, en lecture seule |
 | `src/chergui/decoder.py` | Découpage des trames, resynchronisation, conversion en JSON |
 | `src/chergui/sensor.py` | Boucles : octets → messages → lignes JSON (`listen`) ou alertes (`watch`) |
 | `src/chergui/rules/`, `engine.py` | Règles de détection et moteur (anti-répétition) |
 | `src/chergui/config.py`, `alerts.py` | Flotte en YAML (liste blanche), format des alertes |
-| `lab/` | Labo Docker : ArduCopter SITL, mavlink-router, capteur |
+| `lab/` | Labo Docker : ArduCopter SITL, mavlink-router, capteur, scénarios, Wazuh |
+| `wazuh/` | Décodeur et règles Wazuh des alertes Chergui |
 
 Documentation : [décisions d'architecture](docs/adr/README.md),
 [format des alertes](docs/alert-format.md),

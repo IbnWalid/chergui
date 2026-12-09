@@ -115,6 +115,107 @@ services:
       resources:
         limits: { cpus: "1.0", memory: 256M }
 
+  # --- SIEM (profil « wazuh », lancé par lab/wazuh/up.sh) -----------------------
+  # Wazuh single-node 4.14.11, d'après wazuh-docker (images épinglées par digest).
+  # Réseau « siem » séparé : Wazuh ne voit pas les drones, seulement le fichier
+  # d'alertes du capteur (volume chergui-alerts, en lecture seule).
+  # Certificats et mots de passe : générés par lab/wazuh/init.sh, jamais versionnés.
+  # Leurs montages refusent de démarrer s'ils manquent (create_host_path: false)
+  # au lieu de laisser Docker créer des répertoires vides à leur place.
+
+  wazuh.manager:
+    image: wazuh/wazuh-manager:4.14.11@sha256:5294323d7623bc9e20a80f89332a9c8553e21e99fb31a69a91377fa2dec013d2
+    hostname: wazuh.manager
+    profiles: [wazuh]
+    restart: unless-stopped
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 655360, hard: 655360 }
+    env_file:
+      - path: ./wazuh/secrets/wazuh.env
+        required: false   # absent = lab/wazuh/up.sh lance d'abord init.sh
+    environment:
+      INDEXER_URL: https://wazuh.indexer:9200
+      INDEXER_USERNAME: admin
+      FILEBEAT_SSL_VERIFICATION_MODE: full
+      SSL_CERTIFICATE_AUTHORITIES: /etc/ssl/root-ca.pem
+      SSL_CERTIFICATE: /etc/ssl/filebeat.pem
+      SSL_KEY: /etc/ssl/filebeat.key
+      API_USERNAME: wazuh-wui
+    volumes:
+      - wazuh_api_configuration:/var/ossec/api/configuration
+      - wazuh_etc:/var/ossec/etc
+      - wazuh_logs:/var/ossec/logs
+      - wazuh_queue:/var/ossec/queue
+      - filebeat_etc:/etc/filebeat
+      - filebeat_var:/var/lib/filebeat
+      - { type: bind, source: ./wazuh/certs/root-ca.pem, target: /etc/ssl/root-ca.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/wazuh.manager.pem, target: /etc/ssl/filebeat.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/wazuh.manager-key.pem, target: /etc/ssl/filebeat.key, read_only: true, bind: { create_host_path: false } }
+      # Copiés dans /var/ossec au démarrage par l'image (mécanisme wazuh-config-mount).
+      - ./wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      - ../wazuh/decoders/chergui_decoders.xml:/wazuh-config-mount/etc/decoders/chergui_decoders.xml:ro
+      - ../wazuh/rules/chergui_rules.xml:/wazuh-config-mount/etc/rules/chergui_rules.xml:ro
+      - chergui-alerts:/var/log/chergui:ro
+    networks: [siem]
+    deploy:
+      resources:
+        limits: { memory: 1536M }
+
+  wazuh.indexer:
+    image: wazuh/wazuh-indexer:4.14.11@sha256:d7ebaad728e966403060912bc015a2618e152ac0459b66e8cc91db9ef06eeaea
+    hostname: wazuh.indexer
+    profiles: [wazuh]
+    restart: unless-stopped
+    environment:
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    volumes:
+      - wazuh-indexer-data:/var/lib/wazuh-indexer
+      - { type: bind, source: ./wazuh/certs/root-ca.pem, target: /usr/share/wazuh-indexer/config/certs/root-ca.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/wazuh.indexer-key.pem, target: /usr/share/wazuh-indexer/config/certs/wazuh.indexer.key, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/wazuh.indexer.pem, target: /usr/share/wazuh-indexer/config/certs/wazuh.indexer.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/admin.pem, target: /usr/share/wazuh-indexer/config/certs/admin.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/admin-key.pem, target: /usr/share/wazuh-indexer/config/certs/admin-key.pem, read_only: true, bind: { create_host_path: false } }
+      - ./wazuh/wazuh.indexer.yml:/usr/share/wazuh-indexer/config/opensearch.yml:ro
+      - { type: bind, source: ./wazuh/secrets/internal_users.yml, target: /usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml, read_only: true, bind: { create_host_path: false } }
+    networks: [siem]
+    deploy:
+      resources:
+        limits: { memory: 2G }
+
+  wazuh.dashboard:
+    image: wazuh/wazuh-dashboard:4.14.11@sha256:af5d20412a212fe26cabce3e25325ed374d878c5a394524870709697d437d3b4
+    hostname: wazuh.dashboard
+    profiles: [wazuh]
+    restart: unless-stopped
+    depends_on: [wazuh.indexer, wazuh.manager]
+    # Seul port publié de Wazuh, et sur 127.0.0.1 : https://127.0.0.1:8443
+    ports:
+      - "127.0.0.1:8443:5601"
+    env_file:
+      - path: ./wazuh/secrets/wazuh.env
+        required: false
+    environment:
+      INDEXER_USERNAME: admin
+      WAZUH_API_URL: https://wazuh.manager
+      DASHBOARD_USERNAME: kibanaserver
+      API_USERNAME: wazuh-wui
+    volumes:
+      - { type: bind, source: ./wazuh/certs/wazuh.dashboard.pem, target: /usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/wazuh.dashboard-key.pem, target: /usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./wazuh/certs/root-ca.pem, target: /usr/share/wazuh-dashboard/certs/root-ca.pem, read_only: true, bind: { create_host_path: false } }
+      - ./wazuh/opensearch_dashboards.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
+      # wazuh.yml (connexion à l'API, avec mot de passe) est généré par l'image
+      # depuis API_PASSWORD : il reste dans ce volume, jamais dans le dépôt.
+      - wazuh-dashboard-config:/usr/share/wazuh-dashboard/data/wazuh/config
+    networks: [siem]
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
 networks:
   labnet:
     internal: true
@@ -122,6 +223,16 @@ networks:
       config:
         - subnet: 172.28.0.0/24
   hote: {}
+  # Réseau du SIEM, distinct de labnet (pas de route vers les drones).
+  siem: {}
 
 volumes:
   chergui-alerts:
+  wazuh_api_configuration:
+  wazuh_etc:
+  wazuh_logs:
+  wazuh_queue:
+  filebeat_etc:
+  filebeat_var:
+  wazuh-indexer-data:
+  wazuh-dashboard-config:
