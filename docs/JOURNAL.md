@@ -159,3 +159,12 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : en rejeu de fichier, un bloc de 64 Ko partage un horodatage, donc
   l'anti-répétition y est plus agressive qu'en direct ; une répétition non suivie
   d'une nouvelle alerte n'apparaît que dans le bilan du capteur.
+
+## 2026-12-09 — Règle « émetteur inconnu » (CHG-001)
+
+- **Fait** : `rules/unknown_emitter.py`, niveau 10, sans état. Distingue sysid inconnu et
+  sysid connu avec compid inattendu (preuves : `known_sysid`, `emitter_name`, `allowed_compids`).
+- **Vérifié** : aucun faux positif sur les 10 s enregistrées du labo ; un intrus mêlé au
+  trafic réel donne une alerte, les répétitions sont comptées (`suppressed`).
+- **À relire** : le sysid/compid est celui annoncé par la trame (usurpable) ; cette règle
+  ne voit donc pas un intrus qui copie un identifiant autorisé (c'est le rôle de CHG-002).

@@ -56,7 +56,7 @@ pas l'émetteur (sauf signature vérifiée) : il peut être usurpé
 
 | `rule.id` | `rule.name` | Niveau | Déclencheur | Preuves (`evidence`) |
 |-----------|-------------|--------|-------------|----------------------|
-| CHG-001 | `unknown_emitter` | 10 | Couple sysid/compid absent de la liste blanche | *(voir la règle)* |
+| CHG-001 | `unknown_emitter` | 10 | Couple sysid/compid absent de la liste blanche | `message_type` ; `known_sysid` (sysid déclaré avec d'autres compids ?) ; si oui : `emitter_name`, `allowed_compids` |
 | CHG-002 | `duplicate_id` | 12 | Numéros de séquence incohérents pour un même sysid/compid | *(voir la règle)* |
 | CHG-003 | `unsigned_command` | 8 | Message de commande sans bloc de signature | *(voir la règle)* |
 | CHG-004 | `gps_jump` | 10 | Vitesse implicite entre deux positions au-delà du seuil | *(voir la règle)* |
