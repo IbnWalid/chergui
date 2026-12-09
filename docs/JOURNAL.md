@@ -411,3 +411,23 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   paquet ; un test vérifie que `server.py` n'importe ni les sources ni pymavlink. Pas
   d'authentification (utilisateurs locaux) ; pas de capture d'écran (pas de navigateur
   dans cette session) : emplacement prévu dans le README.
+
+## 2026-12-09 — E1 : documentation et règles Wazuh de la v0.5
+
+- **Fait** : README (tableau CHG-001 à 008, démo à 8 scénarios, architecture avec audit et
+  tableau de bord, emplacements pour captures et GIF) ; règles Wazuh 100205-100228 pour
+  CHG-005 à 008, et règles enfants par niveau pour CHG-003, 005 et 006 (Wazuh ne lit pas
+  un niveau dans un champ) ; groupes `chergui_posture`, `chergui_gnss`,
+  `chergui_signing_policy` ; TM-013 (GNSS, angles morts) et chemins de revue ;
+  `wazuh/tests/` (14 alertes réelles, `run.sh` via `wazuh-logtest`) ;
+  `lab/wazuh/reload-rules.sh`.
+- **Vérifié** : 14/14 alertes sur la bonne règle Wazuh et au bon niveau ; démo 8/8, ligne de
+  base 0, alertes présentes dans l'indexeur.
+- **Débogage** : après modification, Wazuh appliquait encore les anciennes règles.
+  Cause (lue dans `/etc/cont-init.d/0-wazuh-init`) : au redémarrage d'un conteneur
+  existant, l'initialisation échoue sur une copie de `data_tmp` (supprimé au premier
+  démarrage) et s'arrête avant de recopier `/wazuh-config-mount`. Correctif : recréer le
+  conteneur (`reload-rules.sh`). Second piège : `wazuh-control status` sort en erreur sur
+  un nœud seul (clusterd arrêté), ce qui masquait le `grep` sous `pipefail`.
+- **À relire** : les libellés Wazuh ; `samples.txt` contient une alerte d'avant A1 (sans
+  `rule.category`), gardée exprès pour la compatibilité.

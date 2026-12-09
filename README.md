@@ -7,9 +7,32 @@ règles de détection et produit des alertes JSON destinées à Wazuh.
 > Le *chergui* est un vent d'est sec qui souffle sur le Maroc : on ne le voit
 > pas, mais on le sent passer. Le capteur fait pareil avec le trafic.
 
-**État : phase 2 (capteur v0.1), en cours.** Le capteur décode le trafic et
-applique 4 règles de détection (alertes JSON, [docs/alert-format.md](docs/alert-format.md)).
-Voir [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : v0.5 (phase 3 : vue flotte, posture, tableau de bord).** Le capteur
+décode le trafic, applique 8 règles (alertes JSON,
+[docs/alert-format.md](docs/alert-format.md)), audite la posture de chaque liaison
+(`chergui audit`) et sert un tableau de bord local en lecture seule
+(`chergui dashboard`). Voir [docs/ROADMAP.md](docs/ROADMAP.md) et
+[CHANGELOG.md](CHANGELOG.md).
+
+<!-- Capture animée de la démo : docs/img/demo.gif (à ajouter) -->
+
+## Règles de détection
+
+| Règle | Ce qu'elle repère | Niveau | Catégorie |
+|---|---|---|---|
+| CHG-001 `unknown_emitter` | Émetteur (sysid/compid) absent de la liste blanche de la flotte | 10 | détection |
+| CHG-002 `duplicate_id` | Deux émetteurs sous le même identifiant (numéros de séquence incohérents) | 12 | détection |
+| CHG-003 `unsigned_command` | Commande de contrôle ou critique non signée (armement, mode, mission, paramètres…) | 6 / 8, 10 / 12 si la signature est attendue | détection |
+| CHG-004 `gps_jump` | Saut de position GPS physiquement impossible | 10 | détection |
+| CHG-005 `unsigned_link` | Liaison sans signature (au plus une alerte par heure et par liaison) | 4, 10 si la signature est attendue | posture |
+| CHG-006 `replay` | Rejeu probable : trame répétée à l'identique, horodatage de signature qui recule | 10 / 12 | détection |
+| CHG-007 `internal_consistency` | Le GPS d'un drone contredit durablement ses autres capteurs (estimation, vitesse, baromètre) | 10 | détection |
+| CHG-008 `fleet_gnss` | Anomalie GNSS simultanée sur plusieurs drones : leurrage ou brouillage probable dans une zone | 12 | détection (flotte) |
+
+Seuils et justifications : [docs/alert-format.md](docs/alert-format.md) et les ADR
+([0007](docs/adr/0007-criticite-des-commandes-et-posture.md),
+[0008](docs/adr/0008-seuils-de-coherence-interne.md)). Limites connues :
+[modèle de menaces](docs/threat-model.md).
 
 ## Démarrage rapide
 
@@ -87,12 +110,13 @@ Arrêter le labo : `./lab/down.sh`.
 ## Démo
 
 ```bash
-./lab/demo.sh                 # démarre le labo si besoin, puis les 4 scénarios (≈ 2 min 30)
+./lab/demo.sh                 # démarre le labo si besoin, puis les 8 scénarios (≈ 4 min)
 ./lab/wazuh/up.sh && ./lab/demo.sh   # idem, et vérifie l'arrivée des alertes dans Wazuh
 ```
 
-La démo mesure d'abord une **ligne de base** (10 s de trafic normal : 0 alerte
-attendue), puis provoque une anomalie par règle, **uniquement par configuration
+La démo mesure d'abord une **ligne de base** (10 s de trafic normal : 0 alerte de
+détection attendue ; les alertes de posture CHG-005 sont comptées à part), puis
+provoque une anomalie par règle, **uniquement par configuration
 du simulateur ou avec la station sol standard** (détails : [lab/scenarios/](lab/scenarios/README.md)) :
 
 | Scénario | Anomalie provoquée | Alerte |
@@ -101,6 +125,10 @@ du simulateur ou avec la station sol standard** (détails : [lab/scenarios/](lab
 | 2 | une station sol MAVProxy au sysid 200, absent de la liste blanche | CHG-001 émetteur inconnu (niveau 10) |
 | 3 | la station sol officielle envoie `mode GUIDED` sans signature | CHG-003 commande non signée (niveau 8) |
 | 4 | glitch GPS du simulateur (`SIM_GPS1_GLTCH_X`, ≈ 1,1 km) | CHG-004 saut GPS (niveau 10) |
+| 5 | **hors ligne** : analyse d'un enregistrement de trames signées dont une partie est rejouée (rien n'est réémis) | CHG-006 rejeu probable (niveau 12) |
+| 6 | altitude du GPS simulé du drone 2 décalée de 60 m (`SIM_GPS1_ALT_OFS`), baromètre inchangé | CHG-007 incohérence interne (niveau 10), sans CHG-008 |
+| 7 | même glitch GPS simulé sur les 3 drones à la fois | CHG-008 leurrage probable (niveau 12) |
+| 8 | satellites du GPS simulé ramenés de 10 à 4 sur les 3 drones (`SIM_GPS1_NUMSATS`) | CHG-008 brouillage probable (niveau 12) |
 
 Extrait de sortie :
 
@@ -109,6 +137,8 @@ Extrait de sortie :
   [CHG-002 · niveau 12] Identifiant dupliqué probable : sysid 2, compid 1, 5 incohérences de numéros de séquence en 10 s
 ✔ CHG-002 détectée
 ```
+
+<!-- Capture d'écran : alertes Chergui dans Wazuh, docs/img/wazuh.png (à ajouter) -->
 
 Dans Wazuh (<https://127.0.0.1:8443>, menu Threat Hunting), filtre `rule.groups: chergui`.
 Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commenter en direct.
@@ -121,6 +151,9 @@ Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commen
  drone3 ─┘     ▲
                └── capteur Chergui (sonde passive sur l'interface du routeur, ADR-0005)
                      └─► alertes JSON (stdout + volume chergui-alerts) ──► Wazuh
+
+ hôte : chergui audit / chergui dashboard ── client TCP du routeur (lecture seule)
+                     └─► rapport JSON / Markdown, page http://127.0.0.1:8765
 ```
 
 | Module | Rôle |
@@ -128,7 +161,11 @@ Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commen
 | `src/chergui/sources.py` | Sources UDP / TCP / fichier / capture réseau, en lecture seule |
 | `src/chergui/decoder.py` | Découpage des trames, resynchronisation, conversion en JSON |
 | `src/chergui/sensor.py` | Boucles : octets → messages → lignes JSON (`listen`) ou alertes (`watch`) |
-| `src/chergui/rules/`, `engine.py` | Règles de détection et moteur (anti-répétition) |
+| `src/chergui/rules/`, `engine.py` | Règles de détection (CHG-001 à 008) et moteur (anti-répétition) |
+| `src/chergui/criticality.py`, `geo.py` | Criticité des commandes ; calculs géographiques (distance, altitude-pression) |
+| `src/chergui/audit.py` | Audit de posture par liaison (`chergui audit`) |
+| `src/chergui/dashboard/` | Tableau de bord web en lecture seule (`chergui dashboard`) |
+| `src/chergui/privileges.py` | Abandon des privilèges après ouverture de la capture |
 | `src/chergui/config.py`, `alerts.py` | Flotte en YAML (liste blanche), format des alertes |
 | `lab/` | Labo Docker : ArduCopter SITL, mavlink-router, capteur, scénarios, Wazuh |
 | `wazuh/` | Décodeur et règles Wazuh des alertes Chergui |

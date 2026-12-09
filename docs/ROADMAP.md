@@ -39,6 +39,6 @@
 - [x] Tableau de bord local (FastAPI ou équivalent léger, ADR, supply-chain-guard) : écoute sur 127.0.0.1 seulement, aucune route qui écrit ou émet vers un drone ; carte des drones (bibliothèque embarquée, sans CDN), posture par liaison, dernières alertes, indicateur de flotte ; CSP stricte, X-Content-Type-Options, frame-ancestors none. Tests. Mode d'emploi dans le README.
 
 ### E. Version 0.5
-- [ ] Documentation : README (tableau CHG-001 à CHG-008, nouvelle démo, emplacements pour captures/GIF), docs/alert-format.md, modèle de menaces, règles et décodeur Wazuh pour les nouvelles règles.
+- [x] Documentation : README (tableau CHG-001 à CHG-008, nouvelle démo, emplacements pour captures/GIF), docs/alert-format.md, modèle de menaces, règles et décodeur Wazuh pour les nouvelles règles.
 - [ ] Préparer la version : CHANGELOG.md (Keep a Changelog), 0.5.0 dans pyproject.toml, tag git local v0.5.0 sur dev. Ne pousser ni le tag ni les branches.
 - [ ] Brouillon d'article de blog docs/blog/2026-12-chergui-v0.5.md (~1 200 mots) : problème, approche passive, architecture, 8 règles, démo, limites, suite. Ton factuel, aucun détail utile pour attaquer un vrai drone.

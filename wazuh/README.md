@@ -7,17 +7,39 @@ Wazuh existant.
 | Fichier | Rôle |
 |---|---|
 | `decoders/chergui_decoders.xml` | décodeur `chergui` : reconnaît les lignes `… chergui: {JSON}` et extrait tous les champs |
-| `rules/chergui_rules.xml` | règles 100200-100204 (groupe `chergui`) : une règle Wazuh par règle du capteur |
+| `rules/chergui_rules.xml` | règles 100200-100233 (groupe `chergui`) : une règle Wazuh par règle du capteur, et une règle enfant par niveau quand le capteur le fait varier |
+| `tests/` | une alerte réelle par règle et par niveau, et `run.sh` qui les passe dans `wazuh-logtest` |
 
 ## Correspondance des règles
 
 | Capteur | Règle Wazuh | Niveau | Groupe |
 |---|---|---|---|
-| (toute alerte non cartographiée, ex. future CHG-005) | 100200 | 6 | `chergui` |
+| (toute alerte non cartographiée, ex. future CHG-009) | 100200 | 6 | `chergui` |
 | CHG-001 émetteur inconnu | 100201 | 10 | `chergui_unknown_emitter` |
 | CHG-002 identifiant dupliqué | 100202 | 12 | `chergui_duplicate_id` |
-| CHG-003 commande non signée | 100203 | 8 | `chergui_unsigned_command` |
+| CHG-003 commande critique non signée | 100203 | 8 | `chergui_unsigned_command` |
+| CHG-003 commande de contrôle non signée | 100213 | 6 | `chergui_unsigned_command` |
+| CHG-003 contrôle, signature attendue | 100223 | 10 | `chergui_unsigned_command`, `chergui_signing_policy` |
+| CHG-003 critique, signature attendue | 100233 | 12 | `chergui_unsigned_command`, `chergui_signing_policy` |
 | CHG-004 saut GPS | 100204 | 10 | `chergui_gps_jump` |
+| CHG-005 liaison sans signature (posture) | 100205 | 4 | `chergui_unsigned_link`, `chergui_posture` |
+| CHG-005, signature attendue | 100215 | 10 | `chergui_unsigned_link`, `chergui_posture`, `chergui_signing_policy` |
+| CHG-006 trame répétée à l'identique | 100206 | 10 | `chergui_replay` |
+| CHG-006 trame signée rejouée | 100216 | 12 | `chergui_replay` |
+| CHG-007 incohérence interne | 100207 | 10 | `chergui_internal_consistency`, `chergui_gnss` |
+| CHG-008 leurrage GNSS (flotte) | 100218 | 12 | `chergui_fleet_gnss`, `chergui_gnss` |
+| CHG-008 brouillage GNSS (flotte) | 100228 | 12 | `chergui_fleet_gnss`, `chergui_gnss` |
+
+Wazuh ne sait pas reprendre un niveau dans un champ de l'alerte : quand le capteur
+fait varier le niveau selon le contexte, une règle enfant filtre `rule.level` et
+reproduit ce niveau. Le groupe `chergui_signing_policy` réunit les écarts à la
+politique de signature déclarée (`signing_expected`) : un bon filtre de tableau de
+bord. Vérification : `./lab/wazuh/reload-rules.sh && ./wazuh/tests/run.sh`.
+
+**Recharger les règles dans le labo** : `./lab/wazuh/reload-rules.sh`. Un simple
+`docker restart` ne suffit pas, car l'image ne recopie `/wazuh-config-mount` que dans
+un conteneur neuf (au redémarrage, son script d'initialisation s'arrête avant cette
+étape). Constaté et expliqué dans docs/JOURNAL.md (E1).
 
 Les niveaux reprennent ceux du capteur (`rule.level`, [docs/alert-format.md](../docs/alert-format.md)).
 Les champs de l'alerte sont disponibles sous `data.*` : `data.sysid`,

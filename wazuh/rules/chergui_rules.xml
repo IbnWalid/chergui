@@ -3,6 +3,11 @@
   Plage d'identifiants réservée aux règles locales : 100200-100299.
   Le niveau Wazuh reprend le niveau proposé par le capteur (rule.level, échelle 0-15) :
   la décision de gravité reste documentée à un seul endroit (docs/alert-format.md).
+  Wazuh ne sait pas prendre un niveau dans un champ : quand le capteur fait varier le
+  niveau d'une règle selon le contexte (CHG-003, CHG-005, CHG-006), une règle enfant par
+  niveau possible le reproduit (filtre sur rule.level). Identifiants : 1002N0 + chiffre
+  de la règle Chergui, enfants en 1002NX (ex. 100213, 100223, 100233 pour CHG-003).
+  Les alertes de posture (rule.category = posture) portent le groupe chergui_posture.
   Ces règles n'ont AUCUNE réponse active : Wazuh affiche, il n'agit pas sur la flotte.
 -->
 <group name="chergui,mavlink,ids,">
@@ -29,11 +34,33 @@
     <group>chergui_duplicate_id,</group>
   </rule>
 
+  <!-- CHG-003 : 6 contrôle, 8 critique ; 10 / 12 si la signature était attendue (ADR-0007). -->
   <rule id="100203" level="8">
     <if_sid>100200</if_sid>
     <field name="rule.id">^CHG-003$</field>
-    <description>Chergui CHG-003 : commande MAVLink non signée vers sysid $(evidence.target_system)</description>
+    <description>Chergui CHG-003 : commande MAVLink critique non signée ($(evidence.message_type)) vers sysid $(evidence.target_system)</description>
     <group>chergui_unsigned_command,</group>
+  </rule>
+
+  <rule id="100213" level="6">
+    <if_sid>100203</if_sid>
+    <field name="rule.level">^6$</field>
+    <description>Chergui CHG-003 : commande MAVLink de contrôle non signée ($(evidence.message_type)) vers sysid $(evidence.target_system)</description>
+    <group>chergui_unsigned_command,</group>
+  </rule>
+
+  <rule id="100223" level="10">
+    <if_sid>100203</if_sid>
+    <field name="rule.level">^10$</field>
+    <description>Chergui CHG-003 : commande de contrôle non signée vers sysid $(evidence.target_system), qui exige la signature</description>
+    <group>chergui_unsigned_command,chergui_signing_policy,</group>
+  </rule>
+
+  <rule id="100233" level="12">
+    <if_sid>100203</if_sid>
+    <field name="rule.level">^12$</field>
+    <description>Chergui CHG-003 : commande critique non signée vers sysid $(evidence.target_system), qui exige la signature</description>
+    <group>chergui_unsigned_command,chergui_signing_policy,</group>
   </rule>
 
   <rule id="100204" level="10">
@@ -41,6 +68,65 @@
     <field name="rule.id">^CHG-004$</field>
     <description>Chergui CHG-004 : saut GPS (sysid $(sysid))</description>
     <group>chergui_gps_jump,</group>
+  </rule>
+
+  <!-- CHG-005 (posture) : 4, ou 10 si la flotte déclare la signature attendue. -->
+  <rule id="100205" level="4">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-005$</field>
+    <description>Chergui CHG-005 (posture) : liaison MAVLink sans signature (sysid $(sysid), compid $(compid))</description>
+    <group>chergui_unsigned_link,chergui_posture,</group>
+  </rule>
+
+  <rule id="100215" level="10">
+    <if_sid>100205</if_sid>
+    <field name="rule.level">^10$</field>
+    <description>Chergui CHG-005 (posture) : liaison sans signature alors que la signature est attendue (sysid $(sysid))</description>
+    <group>chergui_unsigned_link,chergui_posture,chergui_signing_policy,</group>
+  </rule>
+
+  <!-- CHG-006 : 10 répétition identique ; 12 trame signée rejouée. -->
+  <rule id="100206" level="10">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-006$</field>
+    <description>Chergui CHG-006 : rejeu probable, trame répétée à l'identique (sysid $(sysid), compid $(compid))</description>
+    <group>chergui_replay,</group>
+  </rule>
+
+  <rule id="100216" level="12">
+    <if_sid>100206</if_sid>
+    <field name="rule.level">^12$</field>
+    <description>Chergui CHG-006 : rejeu probable d'une trame signée (sysid $(sysid), compid $(compid))</description>
+    <group>chergui_replay,</group>
+  </rule>
+
+  <rule id="100207" level="10">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-007$</field>
+    <description>Chergui CHG-007 : incohérence interne du drone sysid $(sysid) ($(evidence.check) GPS en écart de $(evidence.value) $(evidence.unit))</description>
+    <group>chergui_internal_consistency,chergui_gnss,</group>
+  </rule>
+
+  <!-- CHG-008 : alerte de FLOTTE (sysid 0) ; les drones touchés sont dans evidence.drones. -->
+  <rule id="100208" level="12">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-008$</field>
+    <description>Chergui CHG-008 : anomalie GNSS simultanée sur plusieurs drones de la flotte</description>
+    <group>chergui_fleet_gnss,chergui_gnss,</group>
+  </rule>
+
+  <rule id="100218" level="12">
+    <if_sid>100208</if_sid>
+    <field name="evidence.kind">^spoofing$</field>
+    <description>Chergui CHG-008 : leurrage GNSS probable dans la zone ($(evidence.zone.lat), $(evidence.zone.lon), rayon $(evidence.zone.radius_m) m)</description>
+    <group>chergui_fleet_gnss,chergui_gnss,</group>
+  </rule>
+
+  <rule id="100228" level="12">
+    <if_sid>100208</if_sid>
+    <field name="evidence.kind">^jamming$</field>
+    <description>Chergui CHG-008 : brouillage GNSS probable dans la zone ($(evidence.zone.lat), $(evidence.zone.lon), rayon $(evidence.zone.radius_m) m)</description>
+    <group>chergui_fleet_gnss,chergui_gnss,</group>
   </rule>
 
 </group>
