@@ -41,4 +41,4 @@
 ### E. Version 0.5
 - [x] Documentation : README (tableau CHG-001 à CHG-008, nouvelle démo, emplacements pour captures/GIF), docs/alert-format.md, modèle de menaces, règles et décodeur Wazuh pour les nouvelles règles.
 - [x] Préparer la version : CHANGELOG.md (Keep a Changelog), 0.5.0 dans pyproject.toml, tag git local v0.5.0 sur dev. Ne pousser ni le tag ni les branches.
-- [ ] Brouillon d'article de blog docs/blog/2026-12-chergui-v0.5.md (~1 200 mots) : problème, approche passive, architecture, 8 règles, démo, limites, suite. Ton factuel, aucun détail utile pour attaquer un vrai drone.
+- [x] Brouillon d'article de blog docs/blog/2026-12-chergui-v0.5.md (~1 200 mots) : problème, approche passive, architecture, 8 règles, démo, limites, suite. Ton factuel, aucun détail utile pour attaquer un vrai drone.

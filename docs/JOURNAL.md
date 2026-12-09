@@ -453,3 +453,13 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   pour l'historique, sans étiquette créée a posteriori.
 - **À relire** : la version est écrite à deux endroits (`pyproject.toml` et
   `__init__.py`) ; `importlib.metadata.version("chergui")` éviterait le doublon.
+
+## 2026-12-09 — E3 : brouillon d'article de blog
+
+- **Fait** : `docs/blog/2026-12-chergui-v0.5.md` : le problème (MAVLink, signature rarement
+  activée), l'approche passive et sa vérification, l'architecture (dédoublonnage,
+  privilèges), les 8 règles, audit et tableau de bord, la démo, les limites, la suite.
+- **Choix** : aucune commande, aucun paramètre ni aucune méthode utilisable contre un vrai
+  drone ; les anomalies sont décrites par leur effet observable, et le simulateur est
+  nommé comme seule source. Chiffres repris des mesures du journal.
+- **À relire** : ton et longueur ; emplacements des visuels (capture, GIF) à remplir.
