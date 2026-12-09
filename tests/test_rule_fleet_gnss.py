@@ -52,9 +52,12 @@ def test_same_shift_on_all_drones_is_spoofing():
     (alert,) = fly(30, {1: shift(10), 2: shift(11.5), 3: shift(13)})
     assert (alert.rule_id, alert.level, alert.sysid, alert.compid) == ("CHG-008", 12, 0, 0)
     assert alert.evidence["kind"] == "spoofing"
-    assert [d["sysid"] for d in alert.evidence["drones"]] == [1, 2]  # 3 arrive après l'alerte
+    # Les 3 drones sont touchés à 1,5 s d'écart : l'alerte les cite TOUS (v0.5.1 ;
+    # avant, elle partait dès 2 drones et le 3e, arrivé ensuite, était perdu).
+    assert [d["sysid"] for d in alert.evidence["drones"]] == [1, 2, 3]
+    assert alert.evidence["unaffected"] == []
     assert alert.evidence["drones"][0]["bearing_deg"] == 0
-    assert alert.evidence["zone"]["radius_m"] == pytest.approx(56, abs=2)
+    assert alert.evidence["zone"]["radius_m"] == pytest.approx(111, abs=2)
     assert "leurrage" in alert.description and "drone1" in alert.description
 
 
@@ -82,6 +85,7 @@ def degrade(start, sats=4, hdop=1.21):
 def test_simultaneous_satellite_drop_is_jamming():
     (alert,) = fly(40, {1: degrade(20), 2: degrade(21), 3: degrade(22)})
     assert alert.evidence["kind"] == "jamming"
+    assert [d["sysid"] for d in alert.evidence["drones"]] == [1, 2, 3]
     assert alert.evidence["drones"][0]["satellites"] == 4
     assert "brouillage" in alert.description
 
@@ -102,11 +106,52 @@ def test_alert_is_not_repeated_within_repeat_s():
     assert len(fly(30, effects, rule=rule)) == 1
 
 
+def test_alert_waits_for_late_drones_then_names_them_all():
+    """Scénario 7 du labo : drones 1 et 3 décalés ensemble, drone 2 trois secondes après.
+    Une seule alerte, qui cite les trois, émise dès que toute la flotte est touchée."""
+    alerts = fly(30, {1: shift(10), 3: shift(10.25), 2: shift(13.25)})
+    (alert,) = alerts
+    assert [d["sysid"] for d in alert.evidence["drones"]] == [1, 2, 3]
+    assert alert.timestamp == FIXED_TIME + timedelta(seconds=13.25)
+
+
+def test_jamming_late_drone_is_included():
+    """Scénario 8 du labo : le drone 2 perd ses satellites après les deux autres."""
+    (alert,) = fly(40, {2: degrade(23), 3: degrade(20), 1: degrade(20.5)})
+    assert [d["sysid"] for d in alert.evidence["drones"]] == [1, 2, 3]
+
+
+def test_partial_consensus_is_reported_after_gather_s():
+    """Deux drones sur trois : l'alerte part après gather_s (5 s), avec ces deux-là."""
+    (alert,) = fly(30, {1: shift(10), 3: shift(10.5)})
+    assert [d["sysid"] for d in alert.evidence["drones"]] == [1, 3]
+    assert alert.evidence["unaffected"] == [2]
+    assert alert.timestamp == FIXED_TIME + timedelta(seconds=15.5)
+
+
+def test_gather_delay_uses_vehicle_clock_in_file_analysis():
+    """Fichier : même heure de réception pour tout ; time_usec fait avancer le délai."""
+    rule = FleetGnss(FLEET)
+    alerts = []
+    for i in range(30 * 4):
+        t = i / 4
+        for sysid in (1, 3):
+            lat, lon = HOMES[sysid]
+            north = 1112 if t >= 10 else 0
+            message = gps(lat + north / DEG_M, lon)
+            message.time_usec = 5_000_000 + int(t * 1e6)
+            alerts += rule.check(Observation.from_message(decoded(message, sysid, 1), FIXED_TIME))
+    (alert,) = alerts
+    assert [d["sysid"] for d in alert.evidence["drones"]] == [1, 3]
+
+
 def test_options_are_validated():
     with pytest.raises(ConfigError, match="min_drones"):
         FleetGnss(FLEET, {"min_drones": 1})
     with pytest.raises(ConfigError):
         FleetGnss(FLEET, {"window_s": 0})
+    with pytest.raises(ConfigError, match="gather_s"):
+        FleetGnss(FLEET, {"gather_s": 10})
 
 
 def test_formation_flight_replayed_from_a_file_is_not_spoofing():

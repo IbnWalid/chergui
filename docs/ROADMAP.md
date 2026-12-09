@@ -53,7 +53,7 @@
 - [x] Article de blog : chaque affirmation factuelle sur MAVLink et la signature renvoie à une source (documentation MAVLink, publications), sinon elle est reformulée comme une observation du labo.
 - [ ] Si la CI GitHub a échoué : corriger.
 - [ ] lab/wazuh/check.sh --since <horodatage> : ne compter que les alertes postérieures à un instant donné ; demo.sh note l'heure de départ et affiche à la fin le nombre d'alertes de cette démo uniquement, par règle.
-- [ ] CHG-008 : au scénario 7, les 3 drones sont décalés mais l'alerte n'en cite que 2 ; au scénario 8, le drone 2 manque. Fenêtre de consensus corrigée pour regrouper tous les drones touchés, avec un test qui l'exige.
+- [x] CHG-008 : au scénario 7, les 3 drones sont décalés mais l'alerte n'en cite que 2 ; au scénario 8, le drone 2 manque. Fenêtre de consensus corrigée pour regrouper tous les drones touchés, avec un test qui l'exige.
 - [ ] La démo annonce que les PARAM_SET non signés du banc de test déclenchent CHG-003 (comportement attendu) et les compte à part dans le bilan.
 - [ ] Expliquer le compteur CHG-005 « 54 alertes depuis le démarrage » à la ligne de base ; vérifier que la limite d'une alerte par heure et par liaison tient vraiment.
 - [ ] check.sh --since : la démo n'affiche que ses propres alertes.

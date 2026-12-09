@@ -23,6 +23,13 @@ Alerte de flotte (``sysid`` et ``compid`` à 0) quand, dans ``window_s``, au moi
 « leurrage probable » ; ou une dégradation : « brouillage probable ». Si un seul
 drone dévie pendant que les autres restent cohérents, c'est une anomalie
 individuelle : CHG-008 se tait, CHG-004 et CHG-007 la signalent.
+
+Regroupement (v0.5.1) : les drones d'une même zone ne sont pas touchés au même
+dixième de seconde. Dès que ``min_drones`` drones concordent, un **épisode**
+s'ouvre ; l'alerte part ``gather_s`` secondes plus tard, avec **tous** les drones
+touchés entre-temps, ou aussitôt si toute la flotte déclarée est touchée. Le délai
+se mesure sur l'horloge de chaque drone (``time_usec``), à défaut sur l'heure de
+réception : il s'écoule donc aussi en analyse de fichier.
 """
 
 from collections import deque
@@ -63,6 +70,14 @@ class _Event:
 
 
 @dataclass
+class _Episode:
+    """Consensus en cours de regroupement : heure d'ouverture et horloge de chaque drone."""
+
+    opened_at: datetime
+    marks: dict[int, int]  # sysid → GPS_RAW_INT.time_usec à l'ouverture
+
+
+@dataclass
 class _Drone:
     """Dernière mesure GPS d'un drone, ses références et son dernier événement par type."""
 
@@ -92,6 +107,7 @@ class FleetGnss(Rule):
         "sat_drop": (int, 4),
         "max_hdop": (float, 2.5),
         "repeat_s": (float, 60.0),
+        "gather_s": (float, 5.0),
     }
 
     def __init__(self, *args, **kwargs) -> None:
@@ -101,9 +117,12 @@ class FleetGnss(Rule):
             raise ConfigError("rules.fleet_gnss.min_drones : 2 au moins (sinon, c'est CHG-007)")
         if any(self.options[k] <= 0 for k in self.OPTIONS if k != "min_drones"):
             raise ConfigError("rules.fleet_gnss : valeurs strictement positives attendues")
+        if self.options["gather_s"] >= self.options["window_s"]:
+            raise ConfigError("rules.fleet_gnss : gather_s doit rester inférieur à window_s")
         self._vehicles = {e.sysid for e in self.fleet.emitters if e.role == "vehicle"}
         self._drones: dict[int, _Drone] = {}
         self._last_alert: dict[str, datetime] = {}
+        self._episodes: dict[str, _Episode] = {}
 
     def check(self, obs: Observation) -> list[Alert]:
         """Met à jour le drone ; si un nouvel événement apparaît, évalue la flotte."""
@@ -125,9 +144,12 @@ class FleetGnss(Rule):
         if self._update_degradation(drone, m.satellites_visible, hdop, lat, lon, obs.received_at):
             new_kinds.append(JAMMING)
         drone.at, drone.time_usec, drone.lat, drone.lon = obs.received_at, m.time_usec, lat, lon
-        alerts = []
         for kind in new_kinds:
-            alert = self._evaluate(obs, kind)
+            if kind not in self._episodes:
+                self._open_episode(obs, kind)
+        alerts = []
+        for kind in list(self._episodes):
+            alert = self._close_if_ready(obs, kind)
             if alert is not None:
                 alerts.append(alert)
         return alerts
@@ -177,11 +199,8 @@ class FleetGnss(Rule):
                 drone.hdops.append(hdop)
         return entering
 
-    def _evaluate(self, obs: Observation, kind: str) -> Alert | None:
-        now = obs.received_at
-        last = self._last_alert.get(kind)
-        if last is not None and (now - last).total_seconds() < self.options["repeat_s"]:
-            return None
+    def _group(self, now: datetime, kind: str) -> dict[int, _Event]:
+        """Événements récents (≤ ``window_s``) du plus grand groupe concordant."""
         recent = {
             sysid: drone.events[kind]
             for sysid, drone in self._drones.items()
@@ -189,10 +208,41 @@ class FleetGnss(Rule):
             and (now - drone.events[kind].at).total_seconds() <= self.options["window_s"]
         }
         group = self._consistent_group(recent) if kind == SPOOFING else sorted(recent)
-        if len(group) < self.options["min_drones"]:
+        return {sysid: recent[sysid] for sysid in group}
+
+    def _open_episode(self, obs: Observation, kind: str) -> None:
+        """Ouvre un épisode si ``min_drones`` drones concordent (hors période de silence)."""
+        now = obs.received_at
+        last = self._last_alert.get(kind)
+        if last is not None and (now - last).total_seconds() < self.options["repeat_s"]:
+            return
+        if len(self._group(now, kind)) >= self.options["min_drones"]:
+            marks = {sysid: drone.time_usec for sysid, drone in self._drones.items()}
+            self._episodes[kind] = _Episode(now, marks)
+
+    def _close_if_ready(self, obs: Observation, kind: str) -> Alert | None:
+        """Émet l'alerte de l'épisode quand toute la flotte est touchée ou après ``gather_s``."""
+        episode = self._episodes[kind]
+        now = obs.received_at
+        group = self._group(now, kind)
+        everyone = self._vehicles <= set(group)
+        if not everyone and self._episode_age(episode, obs) < self.options["gather_s"]:
+            return None
+        del self._episodes[kind]
+        if len(group) < self.options["min_drones"]:  # le consensus s'est défait entre-temps
             return None
         self._last_alert[kind] = now
-        return self._fleet_alert(obs, kind, {s: recent[s] for s in group})
+        return self._fleet_alert(obs, kind, group)
+
+    @staticmethod
+    def _episode_age(episode: _Episode, obs: Observation) -> float:
+        """Âge de l'épisode sur l'horloge du drone qui parle, sinon à l'heure de réception."""
+        mark = episode.marks.get(obs.sysid)
+        if mark:
+            vehicle = (obs.message.time_usec - mark) / 1e6
+            if 0 <= vehicle <= MAX_VEHICLE_INTERVAL_S:
+                return vehicle
+        return (obs.received_at - episode.opened_at).total_seconds()
 
     def _consistent_group(self, events: dict[int, _Event]) -> list[int]:
         """Plus grand groupe de décalages de même direction et de même ampleur."""

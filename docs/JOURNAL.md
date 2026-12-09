@@ -523,6 +523,8 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   concordants. Délai mesuré sur `time_usec` de chaque drone (fonctionne aussi sur fichier).
 - **Tests** : 4 nouveaux, 2 corrigés ; 5 échouent avec l'ancienne version.
 - **À relire** : une alerte partielle (2 drones sur 3) arrive désormais 5 s plus tard.
+- **Vérifié dans le labo** : démo complète, scénarios 7 et 8 : « 3 drones touchés ensemble
+  (drone1, drone2, drone3) ».
 
 ## 2026-12-09 — v0.5.1 : sources de l'article de blog
 
