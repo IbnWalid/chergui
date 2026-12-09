@@ -87,19 +87,22 @@ class Rule(ABC):
         evidence: dict[str, Any],
         dedup_key: str = "",
         level: int | None = None,
+        emitter: tuple[int, int] | None = None,
     ) -> Alert:
         """Fabrique une alerte de cette règle pour l'émetteur de l'observation.
 
         ``level`` remplace le niveau par défaut de la règle quand la gravité dépend
-        du contexte (ex. signature attendue ou non).
+        du contexte (ex. signature attendue ou non). ``emitter`` remplace le couple
+        (sysid, compid) de l'observation : une alerte de flotte porte (0, 0).
         """
+        sysid, compid = emitter if emitter is not None else (obs.sysid, obs.compid)
         return Alert(
             rule_id=self.id,
             rule_name=self.name,
             level=self.level if level is None else level,
             description=description,
-            sysid=obs.sysid,
-            compid=obs.compid,
+            sysid=sysid,
+            compid=compid,
             timestamp=obs.received_at,
             evidence=evidence,
             dedup_key=dedup_key,

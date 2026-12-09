@@ -342,3 +342,20 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   d'alertes (démos précédentes), pas la fenêtre de 60 s.
 - **À relire** : seuils (ADR-0008) ; le test sur l'enregistrement est faible (un seul bloc,
   donc une seule heure de réception) : la validation réelle est celle du labo.
+
+## 2026-12-09 — B2 : consensus de flotte GNSS (CHG-008)
+
+- **Fait** : `rules/fleet_gnss.py` : événements par drone (décalage GPS brusque → vecteur
+  nord/est ; dégradation : satellites ou HDOP contre une référence propre au drone) ;
+  alerte de **flotte** (sysid 0) si ≥ 2 drones ont, dans 10 s, des décalages de même
+  direction et ampleur (leurrage) ou une dégradation simultanée (brouillage) ; drones
+  touchés, drones restés cohérents, zone (centre et rayon). `Rule.alert(emitter=…)`.
+- **Vérifié** : tests (même décalage sur 3 drones, directions ou ampleurs différentes, trop
+  espacés, un seul drone, chute de satellites, hausse du HDOP) ; démo : le glitch d'un seul
+  drone (scénario 4) ne produit pas de CHG-008 ; ligne de base 0.
+- **Choix** : l'alerte sort dès que le seuil de 2 drones est atteint (les drones suivants ne
+  relancent pas d'alerte pendant `repeat_s`, 60 s) : réactivité plutôt qu'exhaustivité.
+  Référence par drone (médiane des mesures calmes) : un drone à 7 satellites n'est pas
+  « dégradé » parce qu'un autre en a 14.
+- **À relire** : seuils de direction (30°) et d'ampleur (× 1,5) ; un leurrage qui déplace
+  chaque drone vers un **point** commun (et non d'un même vecteur) n'est pas reconnu.
