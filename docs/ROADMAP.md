@@ -15,6 +15,6 @@
 - [x] Règle « identifiant dupliqué » : incohérences des numéros de séquence pour un même sysid/compid (voir le journal de la phase 1), pas la fréquence des HEARTBEAT.
 - [x] Règle « commande non signée » : message de commande (COMMAND_LONG, COMMAND_INT, SET_MODE, MISSION_*) sans signature présente. Le capteur observe seulement et ne bloque rien.
 - [x] Règle « saut GPS » : vitesse implicite entre deux GLOBAL_POSITION_INT au-delà d'un seuil configurable.
-- [ ] Scénarios de labo pour déclencher chaque règle, uniquement par configuration SITL et outils standard du labo : 4e drone simulé avec un sysid en double, station sol hors liste blanche, commande MAVProxy vers un drone simulé, paramètres de glitch GPS d'ArduPilot (SIM_GPS*). Aucun outil d'attaque.
+- [x] Scénarios de labo pour déclencher chaque règle, uniquement par configuration SITL et outils standard du labo : 4e drone simulé avec un sysid en double, station sol hors liste blanche, commande MAVProxy vers un drone simulé, paramètres de glitch GPS d'ArduPilot (SIM_GPS*). Aucun outil d'attaque.
 - [ ] Wazuh en Docker single-node dans lab/, décodeur et règles Chergui dans wazuh/, alertes visibles dans le tableau de bord. Documente le réglage vm.max_map_count pour WSL2.
 - [ ] Démo : ./lab/demo.sh lance les 4 scénarios l'un après l'autre et affiche les alertes, avec une section « Démo » dans le README.

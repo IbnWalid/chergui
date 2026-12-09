@@ -15,7 +15,8 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm
-RUN useradd --uid 1001 --no-create-home --shell /usr/sbin/nologin chergui
+RUN useradd --uid 1001 --no-create-home --shell /usr/sbin/nologin chergui \
+    && install -d -m 0775 -o chergui -g root /var/log/chergui
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER chergui

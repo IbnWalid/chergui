@@ -1,4 +1,4 @@
-"""Sources de trafic MAVLink en lecture seule : UDP, TCP ou fichier brut.
+"""Sources de trafic MAVLink en lecture seule : UDP, TCP, capture réseau ou fichier.
 
 Chaque source produit des blocs d'octets bruts. Le capteur ouvre lui-même ses
 sockets et n'y écrit jamais : il n'existe dans ce module aucun chemin
@@ -8,16 +8,29 @@ Formats acceptés pour ``--source`` :
 
 - ``udp:HÔTE:PORT``  écoute UDP (ex. ``udp:0.0.0.0:14560``, flux poussé par le routeur) ;
 - ``tcp:HÔTE:PORT``  connexion TCP à un routeur, en lecture seule (ex. ``tcp:127.0.0.1:5760``) ;
-- ``file:CHEMIN``    rejeu d'un enregistrement MAVLink brut (octets tels que reçus).
+- ``file:CHEMIN``    rejeu d'un enregistrement MAVLink brut (octets tels que reçus) ;
+- ``capture:INTERFACE:PORTS``  sonde réseau passive (port miroir / tap) : capture les
+  datagrammes UDP IPv4 dont le port source OU destination est dans PORTS
+  (ex. ``capture:any:14551-14554`` ou ``capture:eth0:14550,14555``). Socket
+  ``AF_PACKET`` en réception seule ; exige la capacité ``CAP_NET_RAW``.
+
+Pourquoi une capture : un routeur MAVLink ne transmet une commande adressée à un
+drone qu'à ce drone. Un capteur branché comme un client du routeur ne voit donc
+pas les commandes ; une sonde sur le segment réseau les voit (voir ADR-0005).
 """
 
 import socket
+import struct
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 CHUNK_SIZE = 65535
-SCHEMES = ("udp", "tcp", "file")
+SCHEMES = ("udp", "tcp", "file", "capture")
+ETH_P_ALL = 0x0003
+ETH_P_IP = 0x0800
+IPPROTO_UDP = 17
+SOURCE_FORMATS = "udp:HÔTE:PORT, tcp:HÔTE:PORT, file:CHEMIN ou capture:INTERFACE:PORTS"
 
 
 @dataclass(frozen=True)
@@ -27,6 +40,8 @@ class SourceSpec:
     scheme: str
     target: str
     port: int | None = None
+    # Ports UDP retenus par une source « capture ».
+    ports: frozenset[int] = frozenset()
 
 
 def parse_source(spec: str) -> SourceSpec:
@@ -36,15 +51,54 @@ def parse_source(spec: str) -> SourceSpec:
     """
     scheme, sep, rest = spec.partition(":")
     if not sep or scheme not in SCHEMES or not rest:
-        raise ValueError(
-            f"source invalide « {spec} » : attendu udp:HÔTE:PORT, tcp:HÔTE:PORT ou file:CHEMIN"
-        )
+        raise ValueError(f"source invalide « {spec} » : attendu {SOURCE_FORMATS}")
     if scheme == "file":
         return SourceSpec(scheme, rest)
+    if scheme == "capture":
+        interface, sep, ports_text = rest.partition(":")
+        if not sep or not interface:
+            raise ValueError(f"source invalide « {spec} » : capture:INTERFACE:PORTS attendu")
+        return SourceSpec(scheme, interface, ports=parse_ports(ports_text, spec))
     host, sep, port_text = rest.rpartition(":")
     if not sep or not host or not port_text.isdigit() or not 0 < int(port_text) < 65536:
         raise ValueError(f"source invalide « {spec} » : hôte et port (1-65535) attendus")
     return SourceSpec(scheme, host, int(port_text))
+
+
+def parse_ports(text: str, spec: str = "") -> frozenset[int]:
+    """Analyse une liste de ports « 14550,14551-14554 » ; lève ValueError si invalide."""
+    ports: set[int] = set()
+    for part in text.split(","):
+        low, _, high = part.partition("-")
+        if not low.isdigit() or (high and not high.isdigit()):
+            raise ValueError(f"source invalide « {spec} » : ports attendus (ex. 14550,14551-14554)")
+        first, last = int(low), int(high or low)
+        if not 0 < first <= last < 65536 or last - first > 1000:
+            raise ValueError(f"source invalide « {spec} » : plage de ports 1-65535 (1000 au plus)")
+        ports.update(range(first, last + 1))
+    return frozenset(ports)
+
+
+def udp_payload(packet: bytes, ports: frozenset[int]) -> bytes | None:
+    """Extrait la charge utile UDP d'un paquet IPv4 si l'un de ses ports est surveillé.
+
+    Renvoie ``None`` pour tout autre paquet (non IPv4, non UDP, fragmenté,
+    tronqué, ports non surveillés). Fonction pure : testable sans réseau.
+    """
+    if len(packet) < 20 or packet[0] >> 4 != 4:
+        return None
+    header_len = (packet[0] & 0x0F) * 4
+    total_len = struct.unpack_from("!H", packet, 2)[0]
+    flags_fragment = struct.unpack_from("!H", packet, 6)[0]
+    if header_len < 20 or packet[9] != IPPROTO_UDP or flags_fragment & 0x3FFF:
+        return None  # pas de l'UDP, ou fragment (MAVLink tient dans un datagramme)
+    end = min(total_len, len(packet))
+    if end < header_len + 8:
+        return None
+    src_port, dst_port, udp_len = struct.unpack_from("!HHH", packet, header_len)
+    if src_port not in ports and dst_port not in ports:
+        return None
+    return packet[header_len + 8 : min(header_len + udp_len, end)]
 
 
 def iter_chunks(spec: SourceSpec) -> Iterator[bytes]:
@@ -53,6 +107,8 @@ def iter_chunks(spec: SourceSpec) -> Iterator[bytes]:
         yield from _iter_file(Path(spec.target))
     elif spec.scheme == "udp":
         yield from _iter_udp(spec.target, spec.port)
+    elif spec.scheme == "capture":
+        yield from _iter_capture(spec.target, spec.ports)
     else:
         yield from _iter_tcp(spec.target, spec.port)
 
@@ -83,3 +139,24 @@ def _iter_tcp(host: str, port: int | None) -> Iterator[bytes]:
     with socket.create_connection((host, port)) as sock:
         while data := sock.recv(CHUNK_SIZE):
             yield data
+
+
+def _iter_capture(interface: str, ports: frozenset[int]) -> Iterator[bytes]:
+    """Capture passive des datagrammes UDP (port miroir) ; la socket ne sert qu'à recevoir.
+
+    ``SOCK_DGRAM`` : le noyau retire l'en-tête de liaison, on reçoit le paquet IP.
+    ``ETH_P_ALL`` et non ``ETH_P_IP`` : Linux ne livre les paquets **sortants**
+    qu'aux sockets ``ETH_P_ALL`` ; avec ``ETH_P_IP``, la sonde ne verrait que
+    l'entrant (la télémétrie), pas les commandes que le routeur relaie vers les
+    drones (constaté dans le labo). Le protocole est donc filtré ici.
+    """
+    with socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(ETH_P_ALL)) as sock:
+        if interface != "any":
+            sock.bind((interface, ETH_P_ALL))
+        while True:
+            packet, address = sock.recvfrom(CHUNK_SIZE)
+            if address[1] != ETH_P_IP:  # (interface, protocole, type de paquet, …)
+                continue
+            payload = udp_payload(packet, ports)
+            if payload:
+                yield payload

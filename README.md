@@ -7,8 +7,9 @@ règles de détection et produit des alertes JSON destinées à Wazuh.
 > Le *chergui* est un vent d'est sec qui souffle sur le Maroc : on ne le voit
 > pas, mais on le sent passer. Le capteur fait pareil avec le trafic.
 
-**État : phase 1 (laboratoire).** Le capteur écoute et journalise ; les règles
-de détection arrivent en phase 2. Voir [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : phase 2 (capteur v0.1), en cours.** Le capteur décode le trafic et
+applique 4 règles de détection (alertes JSON, [docs/alert-format.md](docs/alert-format.md)).
+Voir [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrage rapide
 
@@ -24,11 +25,14 @@ uv run pytest
 #    (la 1re fois, compilation d'ArduPilot : 10 à 20 minutes)
 ./lab/up.sh
 
-# 3. Regarder le capteur travailler : une ligne JSON par message MAVLink
+# 3. Regarder le capteur travailler : une ligne JSON par alerte (rien si tout est normal)
 docker compose -f lab/compose.yaml logs -f capteur
+
+# 4. Provoquer une anomalie, par exemple un 4e drone qui reprend le sysid 2
+./lab/scenarios/01-identifiant-duplique.sh      # voir lab/scenarios/README.md
 ```
 
-Exemple de sortie :
+Exemple de sortie de `chergui listen` (journal du trafic) :
 
 ```json
 {"timestamp": "2026-12-09T00:08:21.236+00:00", "sysid": 1, "compid": 1, "type": "HEARTBEAT", "signature_present": false}
@@ -42,6 +46,7 @@ Autres façons de lancer le capteur :
 ```bash
 uv run chergui listen --source tcp:127.0.0.1:5760                     # flux du labo depuis l'hôte
 uv run chergui listen --source udp:0.0.0.0:14560                      # flux poussé en UDP
+sudo .venv/bin/chergui listen --source capture:eth0:14550 --dedup-window 2   # sonde réseau (CAP_NET_RAW)
 uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin   # rejeu d'un enregistrement
 uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin | jq -r .type | sort | uniq -c
 
@@ -55,9 +60,10 @@ Arrêter le labo : `./lab/down.sh`.
 
 ```text
  drone1 ─┐  (SITL, réseau Docker isolé)
- drone2 ─┼─► mavlink-router ──UDP──► capteur Chergui ──► JSON (stdout) ──► Wazuh (phase 2)
- drone3 ─┘         │
-                   └── TCP 127.0.0.1:5760 (station sol ou capteur lancé sur l'hôte)
+ drone2 ─┼──UDP──► mavlink-router ───── TCP 127.0.0.1:5760 (station sol ou outil sur l'hôte)
+ drone3 ─┘     ▲
+               └── capteur Chergui (sonde passive sur l'interface du routeur, ADR-0005)
+                     └─► alertes JSON (stdout + volume chergui-alerts) ──► Wazuh
 ```
 
 | Module | Rôle |

@@ -61,8 +61,12 @@ la sécurité des autopilotes eux-mêmes, le poste de développement.
 - **Lien MAVLink (drones, attaquant potentiel) → routeur** : trames MAVLink v1/v2,
   UDP. Aucune authentification hors signature MAVLink2 (non activée dans le labo).
   Aucune validation : le routeur relaie.
-- **Routeur → capteur (UDP 14560)** : copie du flux, UDP, sans authentification
-  ni chiffrement. Le capteur ne fait que `recvfrom` (`_iter_udp`). Validation :
+- **Segment routeur ↔ drones → capteur (capture, ADR-0005)** : dans le labo, le
+  capteur partage l'espace réseau du routeur et capture les datagrammes UDP des
+  ports 14551-14554 dans les deux sens (`_iter_capture`, socket `AF_PACKET` en
+  réception seule, `CAP_NET_RAW`). Aucun tiers ne connaît d'adresse du capteur.
+- **Routeur → capteur (UDP, option)** : copie du flux poussée par un routeur,
+  sans authentification ni chiffrement. Le capteur ne fait que `recvfrom` (`_iter_udp`). Validation :
   structure de trame, drapeaux d'incompatibilité, CRC avec `crc_extra` pour les
   messages connus ; messages inconnus validés par leur contexte (`_try_frame`,
   `_known_frame_inside`).
@@ -181,6 +185,7 @@ flowchart LR
 | TM-006 | Chaîne d'approvisionnement | Paquet ou image compromis | Code malveillant à l'installation ou à l'exécution | Compromission de l'hôte du capteur | Dépendances, hôte | `uv.lock` avec empreintes, `--frozen` dans le `Dockerfile`, hooks pre-commit figés par SHA, sources GitHub tag + SHA vérifiés | Images de base par tag (pas par digest) ; `fastcrc` (natif, un mainteneur) traite chaque trame | Épingler les images par digest ; surveiller pymavlink/fastcrc (Dependabot ou `uv lock --upgrade` revu) ; option sans `fastcrc` (pymavlink a un repli pur Python) à évaluer | Diff de `uv.lock` relu à chaque mise à jour | faible | haute | medium |
 | TM-007 | Contributeur | Accès en écriture au dépôt | Commit d'un secret | Fuite | Dépôt | gitleaks en pre-commit, `.gitignore`, règles de refus de lecture `.env*` | gitleaks local contournable (`--no-verify`) | gitleaks aussi en CI à l'ouverture d'une PR | Alerte de secret scanning GitHub | faible | moyenne | low |
 | TM-008 | Utilisateur local | Labo lancé | Commandes vers les drones simulés via 127.0.0.1:5760 | Faux trafic dans les tests | Exactitude (labo) | Port publié en 127.0.0.1, réseau interne (`lab/compose.yaml`) | Aucune | Laisser tel quel ; ne jamais publier ce port sur 0.0.0.0 | — | faible | faible | low |
+| TM-009 | Attaquant ayant compromis le capteur | Exécution de code dans le conteneur capteur (ex. faille du décodeur ou d'une dépendance) | Utiliser `CAP_NET_RAW` pour forger des paquets sur le segment des drones | Le capteur devient un point d'injection | Propriété passive, flotte | Root du conteneur avec la seule capacité `NET_RAW`, `cap_drop: ALL`, lecture seule, `no-new-privileges`, limites CPU/mémoire ; aucun code d'émission (test AST, hook de charte) | Une capacité brute suffit à émettre si du code arbitraire s'exécute | En production : sonde sur un port miroir/tap **sans chemin de retour** (interface en réception seule, câble tap passif) ; seccomp interdisant `sendto`/`sendmsg` ; abandon de la capacité après ouverture de la socket | Tout paquet émis depuis l'hôte de la sonde est une anomalie | faible | haute | medium |
 
 ## Calibrage de la criticité
 

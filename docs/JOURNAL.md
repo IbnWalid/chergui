@@ -211,3 +211,21 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   positif sur le labo.
 - **À relire** : 50 m/s convient à des multirotors ; un avion rapide demande un seuil plus
   haut ; un leurre GPS lent et progressif (dérive) reste invisible pour cette règle.
+
+## 2026-12-09 — Scénarios de labo (une anomalie par règle)
+
+- **Fait** : `lab/scenarios/01..04-*.sh` (+ `lib.sh`, README) ; services `drone4` (SITL au
+  SYSID 2) et `gcs` (MAVProxy) dans le profil Compose `scenarios` ; capteur du labo en
+  `watch` avec `lab/fleet.yaml`, alertes dans le volume `chergui-alerts`. Les 4 scénarios
+  déclenchent CHG-002, CHG-001, CHG-003, CHG-004 ; 30 s de trafic normal : 0 alerte.
+- **Découverte majeure** : en client du routeur, le capteur ne voyait **aucune commande**
+  (mavlink-router route les messages ciblés vers le seul lien du drone). D'où la source
+  `capture:INTERFACE:PORTS` (socket `AF_PACKET` en réception seule, `ETH_P_ALL` pour voir le
+  sortant) et `--dedup-window` (copies d'un même message diffusé). ADR-0005, TM-009.
+- **Dépendance (labo seulement)** : MAVProxy 1.8.75 (GPLv3, outil officiel ArduPilot) dans
+  l'image `gcs`, `--require-hashes --no-deps`, sans vtk/opencv/matplotlib. Pas dans `uv.lock` :
+  le capteur n'en dépend pas. Scan supply-chain : 2 « .pth » signalés = Python système de
+  l'hôte (setuptools, zope), faux positifs.
+- **À relire** : capteur root **dans le conteneur** avec la seule capacité `NET_RAW` (Docker ne
+  donne pas de capacités à un non-root) ; `param forceload` de MAVProxy pour le glitch GPS ;
+  le scénario 2 produit aussi une CHG-003 (MAVProxy demande la position de départ au drone 1).

@@ -1,4 +1,4 @@
-# Labo Chergui : 3 drones ArduCopter simulés (SITL) + routeur MAVLink + capteur.
+# Labo Chergui : 3 drones ArduCopter simulés (SITL) + routeur MAVLink + capteur (sonde).
 # Lancement : ./lab/up.sh   Arrêt : ./lab/down.sh
 #
 # Réseaux :
@@ -54,25 +54,66 @@ services:
     environment: { SYSID: "3", ROUTER_ADDR: "172.28.0.10:14553", HOME_POS: "33.5727,-7.5905,10,180" }
     networks: { labnet: { ipv4_address: 172.28.0.23 } }
 
-  # Capteur Chergui : reçoit en UDP la copie du flux poussée par le routeur
-  # et écrit une ligne JSON par message (docker compose logs -f capteur).
+  # Capteur Chergui en SONDE RÉSEAU (port miroir) : il partage l'espace réseau du
+  # routeur et capture passivement les datagrammes UDP échangés avec les drones,
+  # dans les deux sens. Un simple client du routeur ne verrait pas les commandes
+  # adressées à un drone (routage ciblé de mavlink-router) : voir ADR-0005.
+  # Alertes : docker compose logs -f capteur, et volume chergui-alerts (lu par Wazuh).
   capteur:
     image: chergui-capteur:dev
     build:
       context: ..
     restart: unless-stopped
     depends_on: [router]
-    command: ["listen", "--source", "udp:0.0.0.0:14560"]
+    network_mode: "service:router"
+    command:
+      - watch
+      - --source=capture:any:14551-14554
+      - --dedup-window=2
+      - --config=/etc/chergui/fleet.yaml
+      - --alerts-file=/var/log/chergui/alerts.json
+    volumes:
+      - ./fleet.yaml:/etc/chergui/fleet.yaml:ro
+      - chergui-alerts:/var/log/chergui
+    # La capture (AF_PACKET) exige CAP_NET_RAW, que Docker ne transmet pas à un
+    # utilisateur non-root : root du conteneur, mais avec CETTE SEULE capacité,
+    # système de fichiers en lecture seule et sans élévation possible.
+    user: "0:0"
     read_only: true
     cap_drop: [ALL]
+    cap_add: [NET_RAW]
     security_opt: ["no-new-privileges:true"]
-    networks: { labnet: { ipv4_address: 172.28.0.100 } }
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
     deploy:
       resources:
         limits: { cpus: "0.5", memory: 256M }
+
+  # --- Scénarios (profil « scenarios », lancés par lab/scenarios/*.sh) ---------
+
+  # 4e drone simulé qui reprend le sysid 2 : configuration SITL, rien de plus.
+  drone4:
+    <<: *drone
+    profiles: [scenarios]
+    environment: { SYSID: "2", ROUTER_ADDR: "172.28.0.10:14554", HOME_POS: "33.5800,-7.6000,10,270" }
+    networks: { labnet: { ipv4_address: 172.28.0.24 } }
+
+  # Station sol MAVProxy (outil standard), pour les scénarios qui ont besoin
+  # d'une station sol : docker compose run --rm gcs <options MAVProxy>.
+  gcs:
+    image: chergui-lab-gcs:dev
+    build: ./gcs
+    profiles: [scenarios]
+    depends_on: [router]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [labnet]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }
 
 networks:
   labnet:
@@ -81,3 +122,6 @@ networks:
       config:
         - subnet: 172.28.0.0/24
   hote: {}
+
+volumes:
+  chergui-alerts:

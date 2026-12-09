@@ -1,0 +1,13 @@
+# Station sol du labo : MAVProxy en console, sans interface graphique.
+# Installé avec --no-deps : les dépendances non optionnelles de MAVProxy sous Linux
+# (vtk, opencv, matplotlib) servent à ses cartes et vues 3D, inutiles ici.
+# Régénérer : uv pip compile --no-deps --generate-hashes --python-version 3.12 \
+#   lab/gcs/requirements.in -o lab/gcs/requirements.txt
+MAVProxy==1.8.75
+pymavlink==2.4.50
+fastcrc
+lxml
+defusedxml
+pyserial
+numpy
+pynmeagps

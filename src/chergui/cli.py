@@ -18,7 +18,14 @@ from chergui.rules import build_rules
 from chergui.sensor import SensorStats, run, watch
 from chergui.sources import iter_chunks, parse_source
 
-SOURCE_HELP = "udp:HÔTE:PORT, tcp:HÔTE:PORT ou file:CHEMIN (ex. udp:0.0.0.0:14560)"
+SOURCE_HELP = (
+    "udp:HÔTE:PORT, tcp:HÔTE:PORT, file:CHEMIN ou capture:INTERFACE:PORTS "
+    "(ex. udp:0.0.0.0:14560, capture:any:14551-14554)"
+)
+DEDUP_HELP = (
+    "écarte les trames identiques vues il y a moins de N secondes "
+    "(utile avec capture:, où un message diffusé est capturé une fois par copie)"
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,11 +41,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="écoute passivement un flux MAVLink et écrit une ligne JSON par message",
     )
     listen.add_argument("--source", required=True, help=SOURCE_HELP)
+    listen.add_argument("--dedup-window", type=float, default=0.0, metavar="N", help=DEDUP_HELP)
     watch_cmd = commands.add_parser(
         "watch",
         help="applique les règles de détection et écrit une ligne JSON par alerte",
     )
     watch_cmd.add_argument("--source", required=True, help=SOURCE_HELP)
+    watch_cmd.add_argument("--dedup-window", type=float, default=0.0, metavar="N", help=DEDUP_HELP)
     watch_cmd.add_argument("--config", required=True, help="fichier YAML de la flotte")
     watch_cmd.add_argument(
         "--alerts-file", help="fichier où ajouter aussi les alertes (ex. lu par Wazuh)"
@@ -72,10 +81,14 @@ def _execute(source: str, loop: Callable[..., SensorStats], stats: SensorStats) 
     return 0
 
 
-def _listen(source: str) -> int:
+def _listen(source: str, dedup_window_s: float = 0.0) -> int:
     """Commande ``listen`` : les messages vont sur stdout, le bilan sur stderr."""
     stats = SensorStats()
-    code = _execute(source, lambda chunks, st: run(chunks, sys.stdout, stats=st), stats)
+    code = _execute(
+        source,
+        lambda chunks, st: run(chunks, sys.stdout, stats=st, dedup_window_s=dedup_window_s),
+        stats,
+    )
     if code == 0:
         print(
             f"chergui : {stats.messages} messages, {stats.bad_frames} fragments invalides",
@@ -84,7 +97,9 @@ def _listen(source: str) -> int:
     return code
 
 
-def _watch(source: str, config_path: str, alerts_file: str | None) -> int:
+def _watch(
+    source: str, config_path: str, alerts_file: str | None, dedup_window_s: float = 0.0
+) -> int:
     """Commande ``watch`` : les alertes vont sur stdout (et dans le fichier demandé)."""
     try:
         engine = _build_engine(config_path)
@@ -100,11 +115,18 @@ def _watch(source: str, config_path: str, alerts_file: str | None) -> int:
             except OSError as error:
                 print(f"chergui : fichier d'alertes inaccessible ({error})", file=sys.stderr)
                 return 1
-        code = _execute(source, lambda chunks, st: watch(chunks, engine, outputs, stats=st), stats)
+        code = _execute(
+            source,
+            lambda chunks, st: watch(
+                chunks, engine, outputs, stats=st, dedup_window_s=dedup_window_s
+            ),
+            stats,
+        )
     if code == 0:
         print(
             f"chergui : {stats.messages} messages, {stats.alerts} alertes "
-            f"({engine.stats.suppressed} répétitions tues), {stats.bad_frames} fragments invalides",
+            f"({engine.stats.suppressed} répétitions tues), "
+            f"{stats.bad_frames} fragments invalides, {stats.duplicates} doublons écartés",
             file=sys.stderr,
         )
     return code
@@ -121,8 +143,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "listen":
-        return _listen(args.source)
+        return _listen(args.source, args.dedup_window)
     if args.command == "watch":
-        return _watch(args.source, args.config, args.alerts_file)
+        return _watch(args.source, args.config, args.alerts_file, args.dedup_window)
     parser.print_help()
     return 0
