@@ -286,3 +286,21 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : les tables de `criticality.py` (le classement de chaque commande est un
   jugement) ; le scénario 4 révèle maintenant un PARAM_SET critique non signé (c'est vrai).
   Wazuh : CHG-005 tombe pour l'instant sur la règle filet 100200 (mise à jour en tâche E).
+
+## 2026-12-09 — A2 : durcissement du conteneur du capteur
+
+- **Fait** : `privileges.py` et option `--drop-privileges UID:GID` (rappel `on_open` des
+  sources : appelé après l'ouverture, avant le premier octet) ; Compose : `cap_drop ALL` +
+  `NET_RAW, SETUID, SETGID`, `no-new-privileges`, lecture seule, `/tmp` tmpfs `noexec`,
+  limites CPU 0,5 / mémoire 256 Mo / 32 processus. CLI refactorisée (options de source
+  communes). TM-009 et ADR-0005 mis à jour.
+- **Vérifié** : `/proc/1/status` du capteur : `Uid 1001`, `CapPrm/CapEff 0`, `NoNewPrivs 1` ;
+  démo 4/4, ligne de base 0.
+- **Débogage** : premier essai en échec (`Operation not permitted`) : `setgroups`/`setuid`
+  exigent `CAP_SETGID`/`CAP_SETUID`, retirées par `cap_drop ALL`. Ajoutées (elles
+  disparaissent au changement d'identité) ; l'erreur est maintenant une `PrivilegeError`
+  claire au lieu de « source inaccessible ».
+- **Choix** : pas de `setcap` + utilisateur non root : incompatible avec `no-new-privileges`
+  (le noyau ignore alors les capacités de fichier).
+- **À relire** : risque résiduel documenté : le descripteur de capture ouvert peut encore
+  émettre ; seule une sonde sans chemin de retour l'exclut.

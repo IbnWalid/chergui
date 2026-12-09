@@ -70,25 +70,34 @@ services:
       - watch
       - --source=capture:any:14551-14554
       - --dedup-window=2
+      - --drop-privileges=1001:1001
       - --config=/etc/chergui/fleet.yaml
       - --alerts-file=/var/log/chergui/alerts.json
     volumes:
       - ./fleet.yaml:/etc/chergui/fleet.yaml:ro
       - chergui-alerts:/var/log/chergui
-    # La capture (AF_PACKET) exige CAP_NET_RAW, que Docker ne transmet pas à un
-    # utilisateur non-root : root du conteneur, mais avec CETTE SEULE capacité,
-    # système de fichiers en lecture seule et sans élévation possible.
+    # Durcissement (ADR-0005, TM-009) :
+    # - démarre en root avec la capacité NET_RAW, nécessaire pour créer la
+    #   socket de capture ; dès qu'elle est ouverte, le capteur devient 1001:1001
+    #   sans aucune capacité (--drop-privileges) et le vérifie, avant de lire le
+    #   moindre octet. Une capacité de fichier (setcap) sur un utilisateur non
+    #   root ne marcherait pas : no-new-privileges l'annule, et on le garde ;
+    # - système de fichiers en lecture seule, /tmp en mémoire sans exécution ;
+    # - limites de mémoire, de CPU et de nombre de processus.
     user: "0:0"
     read_only: true
+    tmpfs: ["/tmp:size=16m,noexec,nosuid,nodev"]
     cap_drop: [ALL]
-    cap_add: [NET_RAW]
+    # SETUID / SETGID : seulement pour devenir 1001:1001 ; elles disparaissent avec
+    # NET_RAW au changement d'identité (vérifié : CapEff = 0 ensuite).
+    cap_add: [NET_RAW, SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256M }
+        limits: { cpus: "0.5", memory: 256M, pids: 32 }
 
   # --- Scénarios (profil « scenarios », lancés par lab/scenarios/*.sh) ---------
 

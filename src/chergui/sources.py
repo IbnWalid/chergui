@@ -21,7 +21,7 @@ pas les commandes ; une sonde sur le segment réseau les voit (voir ADR-0005).
 
 import socket
 import struct
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -101,35 +101,49 @@ def udp_payload(packet: bytes, ports: frozenset[int]) -> bytes | None:
     return packet[header_len + 8 : min(header_len + udp_len, end)]
 
 
-def iter_chunks(spec: SourceSpec) -> Iterator[bytes]:
-    """Produit les blocs d'octets reçus de la source, jusqu'à sa fin ou une interruption."""
+OnOpen = Callable[[], None]
+
+
+def _nothing() -> None:
+    """Rappel par défaut : rien à faire une fois la source ouverte."""
+
+
+def iter_chunks(spec: SourceSpec, on_open: OnOpen = _nothing) -> Iterator[bytes]:
+    """Produit les blocs d'octets reçus de la source, jusqu'à sa fin ou une interruption.
+
+    ``on_open`` est appelé une fois la source ouverte (socket créée et liée, ou
+    fichier ouvert), **avant** le premier octet lu : c'est là que le capteur
+    abandonne ses privilèges (``chergui.privileges``).
+    """
     if spec.scheme == "file":
-        yield from _iter_file(Path(spec.target))
+        yield from _iter_file(Path(spec.target), on_open)
     elif spec.scheme == "udp":
-        yield from _iter_udp(spec.target, spec.port)
+        yield from _iter_udp(spec.target, spec.port, on_open)
     elif spec.scheme == "capture":
-        yield from _iter_capture(spec.target, spec.ports)
+        yield from _iter_capture(spec.target, spec.ports, on_open)
     else:
-        yield from _iter_tcp(spec.target, spec.port)
+        yield from _iter_tcp(spec.target, spec.port, on_open)
 
 
-def _iter_file(path: Path) -> Iterator[bytes]:
+def _iter_file(path: Path, on_open: OnOpen = _nothing) -> Iterator[bytes]:
     """Lit un fichier d'octets MAVLink bruts par blocs."""
     with path.open("rb") as handle:
+        on_open()
         while chunk := handle.read(CHUNK_SIZE):
             yield chunk
 
 
-def _iter_udp(host: str, port: int | None) -> Iterator[bytes]:
+def _iter_udp(host: str, port: int | None, on_open: OnOpen = _nothing) -> Iterator[bytes]:
     """Écoute des datagrammes UDP ; la socket ne sert qu'à recevoir."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind((host, port))
+        on_open()
         while True:
             data, _sender = sock.recvfrom(CHUNK_SIZE)
             yield data
 
 
-def _iter_tcp(host: str, port: int | None) -> Iterator[bytes]:
+def _iter_tcp(host: str, port: int | None, on_open: OnOpen = _nothing) -> Iterator[bytes]:
     """Lit un flux TCP ; le code ne fait que ``recv`` sur la socket.
 
     On ne ferme pas le sens d'écriture (``shutdown(SHUT_WR)``) : mavlink-router
@@ -137,11 +151,14 @@ def _iter_tcp(host: str, port: int | None) -> Iterator[bytes]:
     labo). Pour une écoute réellement unidirectionnelle, préférer la source UDP.
     """
     with socket.create_connection((host, port)) as sock:
+        on_open()
         while data := sock.recv(CHUNK_SIZE):
             yield data
 
 
-def _iter_capture(interface: str, ports: frozenset[int]) -> Iterator[bytes]:
+def _iter_capture(
+    interface: str, ports: frozenset[int], on_open: OnOpen = _nothing
+) -> Iterator[bytes]:
     """Capture passive des datagrammes UDP (port miroir) ; la socket ne sert qu'à recevoir.
 
     ``SOCK_DGRAM`` : le noyau retire l'en-tête de liaison, on reçoit le paquet IP.
@@ -153,6 +170,7 @@ def _iter_capture(interface: str, ports: frozenset[int]) -> Iterator[bytes]:
     with socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(ETH_P_ALL)) as sock:
         if interface != "any":
             sock.bind((interface, ETH_P_ALL))
+        on_open()  # CAP_NET_RAW n'est plus nécessaire à partir d'ici
         while True:
             packet, address = sock.recvfrom(CHUNK_SIZE)
             if address[1] != ETH_P_IP:  # (interface, protocole, type de paquet, …)

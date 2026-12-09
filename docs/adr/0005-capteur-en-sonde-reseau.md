@@ -45,9 +45,9 @@ ne doit pas dépendre de la complaisance du routeur : il se place sur le segment
   diffèrent au moins par `seq` : ils sont gardés.
 - Labo : le service `capteur` partage l'espace réseau du routeur
   (`network_mode: service:router`), ce qui équivaut à un port miroir sur
-  l'interface du routeur. Il tourne en root **dans le conteneur** avec la seule
-  capacité `NET_RAW` (Docker ne transmet pas les capacités à un utilisateur
-  non-root), système de fichiers en lecture seule, `no-new-privileges`.
+  l'interface du routeur. Il démarre en root **dans le conteneur** avec
+  `NET_RAW` (et `SETUID`/`SETGID` pour en sortir), système de fichiers en
+  lecture seule, `no-new-privileges` ; voir la mise à jour ci-dessous.
 
 ## Conséquences
 
@@ -60,3 +60,18 @@ ne doit pas dépendre de la complaisance du routeur : il se place sur le segment
   uniquement ; un rejeu exact dans la fenêtre de dédoublonnage est masqué
   (fenêtre courte : 2 s dans le labo).
 - Les sources `udp:` et `tcp:` restent disponibles (rejeu, poste de dev).
+
+## Mise à jour — 2026-12-09 : abandon des privilèges (v0.5)
+
+- Option `--drop-privileges UID:GID` (`src/chergui/privileges.py`) : une fois la
+  socket ouverte et **avant le premier octet lu**, le capteur abandonne ses
+  groupes, devient `1001:1001`, puis vérifie que le retour à root est refusé et
+  que `CapEff` vaut 0 ; sinon il s'arrête. Vérifié dans le labo
+  (`/proc/1/status` : `Uid 1001`, `CapEff 0`, `NoNewPrivs 1`).
+- Écarté : utilisateur non root + capacité de fichier (`setcap cap_net_raw+ep`
+  sur l'interpréteur). Le noyau ignore les capacités de fichier quand
+  `no_new_privs` est actif ; il aurait fallu retirer `no-new-privileges`, et
+  donner la capacité à **tout** script Python de l'image.
+- Ajouts Compose : `/tmp` en tmpfs `noexec`, limite de 32 processus.
+- Risque résiduel (TM-009) : le descripteur de la socket de capture permet
+  encore d'émettre ; seule une sonde sans chemin de retour (tap passif) l'exclut.
