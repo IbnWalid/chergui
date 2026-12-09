@@ -12,7 +12,7 @@
 - [x] Robustesse du décodeur : tests de propriétés avec hypothesis (flux aléatoires, octets parasites, trames tronquées). Aucune exception, aucune trame valide perdue.
 - [x] Moteur de règles et format d'alerte : alerte JSON documentée dans docs/alert-format.md (rule.id, rule.level, description, sysid, compid, preuves), configuration de la flotte en YAML (liste blanche des sysid/compid autorisés).
 - [x] Règle « émetteur inconnu » : sysid/compid absent de la liste blanche.
-- [ ] Règle « identifiant dupliqué » : incohérences des numéros de séquence pour un même sysid/compid (voir le journal de la phase 1), pas la fréquence des HEARTBEAT.
+- [x] Règle « identifiant dupliqué » : incohérences des numéros de séquence pour un même sysid/compid (voir le journal de la phase 1), pas la fréquence des HEARTBEAT.
 - [ ] Règle « commande non signée » : message de commande (COMMAND_LONG, COMMAND_INT, SET_MODE, MISSION_*) sans signature présente. Le capteur observe seulement et ne bloque rien.
 - [ ] Règle « saut GPS » : vitesse implicite entre deux GLOBAL_POSITION_INT au-delà d'un seuil configurable.
 - [ ] Scénarios de labo pour déclencher chaque règle, uniquement par configuration SITL et outils standard du labo : 4e drone simulé avec un sysid en double, station sol hors liste blanche, commande MAVProxy vers un drone simulé, paramètres de glitch GPS d'ArduPilot (SIM_GPS*). Aucun outil d'attaque.

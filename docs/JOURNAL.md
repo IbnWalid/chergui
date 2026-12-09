@@ -168,3 +168,18 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   trafic réel donne une alerte, les répétitions sont comptées (`suppressed`).
 - **À relire** : le sysid/compid est celui annoncé par la trame (usurpable) ; cette règle
   ne voit donc pas un intrus qui copie un identifiant autorisé (c'est le rôle de CHG-002).
+
+## 2026-12-09 — Règle « identifiant dupliqué » (CHG-002)
+
+- **Fait** : `rules/duplicate_id.py`, niveau 12. Par (sysid, compid) : écart
+  `(seq - précédent) mod 256` ; 1..`max_gap` (10) = normal ou pertes, sinon incohérence ;
+  alerte à `min_anomalies` (5) incohérences en `window_s` (10 s). Preuves : écarts et
+  12 derniers `seq` (on voit les deux compteurs s'entremêler).
+- **Choix** : pas la fréquence des HEARTBEAT (rafales normales au démarrage d'ArduPilot,
+  journal de la phase 1). Vérifié au préalable sur l'enregistrement : 1241 écarts, tous = 1.
+- **Vérifié** : pas de faux positif sur le labo ; pertes, passage 255→0 et redémarrage
+  tolérés ; 4e émetteur au sysid 2 intercalé dans le trafic réel détecté. Un test mal
+  construit (blocs en fait contigus) a été corrigé et doté d'une contre-épreuve.
+- **À relire** : un même drone relié par deux liens routés ensemble (radio + compagnon)
+  aurait deux compteurs et déclencherait la règle : hors périmètre du labo, à documenter
+  pour un déploiement réel ; seuils à recaler sur du trafic radio réel (pertes plus fortes).
