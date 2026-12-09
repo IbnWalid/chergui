@@ -47,7 +47,7 @@
 
 - [x] Tableau de bord : refuser toute requête dont l'en-tête Host n'est pas 127.0.0.1:PORT ou localhost:PORT (protection contre le DNS rebinding), avec des tests. Mise à jour de TM-012 et de l'ADR-0010 (http.server n'est pas prévu pour la production, d'où l'usage strictement local).
 - [ ] Volume d'alertes : mesurer la répartition des alertes par règle pendant la démo ; si une règle dépasse 20 alertes pour un même scénario, corriger l'agrégation. Objectif : moins de 40 alertes pour la démo complète. Résultat documenté.
-- [ ] CHG-007 en analyse de fichier : durées mesurées à partir des horodatages des messages (time_boot_ms) plutôt que de l'horloge, pour que la règle fonctionne aussi hors ligne. Tests.
+- [x] CHG-007 en analyse de fichier : durées mesurées à partir des horodatages des messages (time_boot_ms) plutôt que de l'horloge, pour que la règle fonctionne aussi hors ligne. Tests.
 - [ ] Version écrite à un seul endroit, via importlib.metadata.
 - [ ] Exception pour .env.example dans les règles deny et dans le hook protect-files, puis création du fichier s'il est utile.
 - [ ] Article de blog : chaque affirmation factuelle sur MAVLink et la signature renvoie à une source (documentation MAVLink, publications), sinon elle est reformulée comme une observation du labo.

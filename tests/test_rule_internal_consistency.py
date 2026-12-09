@@ -21,10 +21,19 @@ LAT, LON = 33.5731, -7.5898
 HZ = 4
 
 
-def stream(seconds, gps_shift_m=0.0, gps_alt_offset=0.0, gps_speed=0.0, baro=True, fix=3):
-    """Messages d'un drone immobile à 10 m, 4 fois par seconde ; écarts GPS injectables."""
+BOOT_MS = 60_000  # le drone a démarré il y a une minute (time_boot_ms > 0)
+
+
+def stream(
+    seconds, gps_shift_m=0.0, gps_alt_offset=0.0, gps_speed=0.0, baro=True, fix=3, boot_ms=BOOT_MS
+):
+    """Messages d'un drone immobile à 10 m, 4 fois par seconde ; écarts GPS injectables.
+
+    ``time_boot_ms`` (horloge du drone) avance avec le temps simulé, à partir de ``boot_ms``.
+    """
     for i in range(int(seconds * HZ)):
         at = i / HZ
+        boot = boot_ms + int(at * 1000) if boot_ms else 0
         shift = gps_shift_m(at) if callable(gps_shift_m) else gps_shift_m
         offset = gps_alt_offset(at) if callable(gps_alt_offset) else gps_alt_offset
         gps_lat = LAT + shift / 111_195
@@ -44,24 +53,24 @@ def stream(seconds, gps_shift_m=0.0, gps_alt_offset=0.0, gps_speed=0.0, baro=Tru
             ),
         )
         if baro:
-            yield at, mavlink.MAVLink_scaled_pressure_message(0, SEA_LEVEL_HPA - 1.2, 0, 3150)
+            yield at, mavlink.MAVLink_scaled_pressure_message(boot, SEA_LEVEL_HPA - 1.2, 0, 3150)
         yield at, mavlink.MAVLink_vfr_hud_message(0, 0, 0, 0, 10, 0)
         yield (
             at,
             mavlink.MAVLink_global_position_int_message(
-                0, int(LAT * 1e7), int(LON * 1e7), 10_000, 0, 0, 0, 0, 0
+                boot, int(LAT * 1e7), int(LON * 1e7), 10_000, 0, 0, 0, 0, 0
             ),
         )
 
 
-def run(messages, rule=None, start=0.0):
+def run(messages, rule=None, start=0.0, frozen=False):
+    """Passe les messages à la règle ; ``frozen`` : même heure de réception pour tous
+    (cas de l'analyse d'un fichier)."""
     rule = rule or InternalConsistency(FLEET)
     alerts = []
     for at, message in messages:
-        obs = Observation.from_message(
-            decoded(message, 1, 1), FIXED_TIME + timedelta(seconds=start + at)
-        )
-        alerts += rule.check(obs)
+        received = FIXED_TIME + timedelta(seconds=0 if frozen else start + at)
+        alerts += rule.check(Observation.from_message(decoded(message, 1, 1), received))
     return alerts
 
 
@@ -134,3 +143,69 @@ def test_no_false_positive_on_lab_recording():
     out = io.StringIO()
     watch([(REPO / "tests/data/sitl_3drones_10s.bin").read_bytes()], engine, [out])
     assert out.getvalue() == ""
+
+
+# --- Horloge du drone : analyse de fichier (v0.5.1) -----------------------------
+
+
+def test_file_analysis_uses_vehicle_clock():
+    """Fichier : tous les messages ont la même heure de réception. Les durées viennent
+    de time_boot_ms : la divergence durable est vue, comme en direct."""
+    (alert,) = run(stream(30, gps_shift_m=lambda t: 200 if t >= 5 else 0), frozen=True)
+    assert alert.evidence["check"] == "position"
+    assert alert.evidence["clock"] == "vehicle"
+    assert alert.evidence["held_s"] == pytest.approx(5, abs=0.5)
+
+
+def test_file_analysis_short_divergence_still_ignored():
+    shift = lambda t: 200 if 5 <= t < 8 else 0  # noqa: E731
+    assert run(stream(20, gps_shift_m=shift), frozen=True) == []
+
+
+def test_file_analysis_stale_gps_is_not_compared():
+    """Le GPS se tait après 2 s (horloge du drone) : plus de comparaison, donc pas d'alerte,
+    même si l'heure de réception, elle, ne bouge pas."""
+    messages = [
+        (at, m) for at, m in stream(30, gps_shift_m=200) if m.get_type() != "GPS_RAW_INT" or at < 2
+    ]
+    assert run(messages, frozen=True) == []
+
+
+def test_reception_jitter_does_not_matter_in_live_mode():
+    """En direct, les messages arrivent par paquets (routeur) : seule l'horloge du drone compte."""
+    messages = list(stream(30, gps_shift_m=lambda t: 200 if t >= 5 else 0))
+    alerts = []
+    rule = InternalConsistency(FLEET)
+    for index, (_, message) in enumerate(messages):
+        received = FIXED_TIME + timedelta(seconds=index // 40 * 10)  # rafale toutes les 10 s
+        alerts += rule.check(Observation.from_message(decoded(message, 1, 1), received))
+    (alert,) = alerts
+    assert alert.evidence["held_s"] == pytest.approx(5, abs=0.5)
+
+
+def test_reboot_resets_the_episode():
+    """Le drone redémarre (time_boot_ms repart de 1 s) en pleine divergence : l'épisode
+    recommence, sans durée négative ni alerte prématurée."""
+    rule = InternalConsistency(FLEET)
+    assert run(stream(4, gps_shift_m=200), rule=rule, frozen=True) == []
+    assert run(stream(4, gps_shift_m=200, boot_ms=1000), rule=rule, frozen=True) == []
+    (alert,) = run(stream(10, gps_shift_m=200, boot_ms=5000), rule=rule, frozen=True)
+    assert alert.evidence["held_s"] == pytest.approx(5, abs=0.5)
+
+
+def test_drone_without_boot_time_falls_back_to_reception_clock():
+    (alert,) = run(stream(30, gps_shift_m=lambda t: 200 if t >= 5 else 0, boot_ms=0))
+    assert alert.evidence["clock"] == "reception"
+
+
+def test_recorded_frames_analysed_like_a_file():
+    """Bout en bout : trames MAVLink 2 encodées puis lues par le capteur comme un fichier."""
+    encoder = mavlink.MAVLink(None, srcSystem=1, srcComponent=1)
+    data = b"".join(
+        message.pack(encoder)
+        for _, message in stream(30, gps_shift_m=lambda t: 200 if t >= 5 else 0)
+    )
+    engine = RuleEngine([InternalConsistency(FLEET)], cooldown_s=0)
+    out = io.StringIO()
+    watch([data], engine, [out])
+    assert '"CHG-007"' in out.getvalue()

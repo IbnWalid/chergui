@@ -474,3 +474,16 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   contourner. ADR-0010 : `http.server` n'est pas prévu pour la production (doc Python),
   la boucle locale est une condition de sécurité de ce choix ; TM-012 mis à jour.
 - **À relire** : un tunnel SSH doit garder le même port des deux côtés (noté dans l'ADR).
+
+## 2026-12-09 — v0.5.1 : CHG-007 sur l'horloge du drone
+
+- **Fait** : `hold_s`, `max_age_s` et la référence d'altitude se mesurent sur
+  `time_boot_ms` (`GLOBAL_POSITION_INT`, `SCALED_PRESSURE`) ; `GPS_RAW_INT` et `VFR_HUD`
+  prennent la dernière heure du drone connue. CHG-007 fonctionne donc en analyse de
+  fichier (avant : muette). `evidence.clock` dit l'horloge utilisée.
+- **Choix** : une horloge par drone, choisie une fois (pas de mélange) ; repli sur l'heure
+  de réception si `time_boot_ms = 0` ; recul > 1 s = redémarrage, état remis à zéro.
+  `GPS_RAW_INT.time_usec` écarté : date UNIX ou temps depuis le démarrage selon l'autopilote.
+- **Tests** : 7 nouveaux (fichier, rafales du routeur, redémarrage, repli, bout en bout
+  avec des trames encodées lues par `watch`) ; 5 échouaient avec l'ancienne version.
+- **À relire** : la limite « trames forgées avec une horloge en arrière » (ADR-0008).

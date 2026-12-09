@@ -48,3 +48,23 @@ Autres choix :
 - Limites : un leurre lent et progressif (quelques m/s, altitude cohérente) que
   l'EKF accompagne reste sous les seuils ; un avion rapide ou un drone de course
   demandent des seuils plus larges (options par règle).
+
+## Complément v0.5.1 : horloge du drone
+
+Les durées (`hold_s`, `max_age_s`, adaptation de la référence d'altitude) se mesurent
+désormais sur `time_boot_ms`, l'horloge du drone (`GLOBAL_POSITION_INT`,
+`SCALED_PRESSURE`), et non plus à l'heure de réception. Raison : en analyse de
+fichier, tous les messages ont la même heure de réception ; aucune durée ne
+s'écoulait et la règle restait muette. Même choix que CHG-004 (`time_boot_ms`) et
+CHG-008 (`time_usec`).
+
+- `GPS_RAW_INT` et `VFR_HUD` prennent la dernière heure du drone connue :
+  `GPS_RAW_INT.time_usec` peut être une date UNIX ou un temps depuis le démarrage
+  selon l'autopilote, on ne le mélange pas avec `time_boot_ms`.
+- Un drone qui publie `time_boot_ms = 0` est mesuré à l'heure de réception ; une
+  horloge qui recule de plus d'une seconde signale un redémarrage : état remis à zéro.
+- `evidence.clock` indique l'horloge utilisée (`vehicle` ou `reception`).
+- Limite : des trames forgées avec un `time_boot_ms` en arrière peuvent remettre
+  l'épisode à zéro. Un émetteur capable de forger la position du drone peut de toute
+  façon tromper cette règle ; ces trames déclenchent d'abord CHG-001/CHG-002
+  (identifiant dupliqué, émetteur inconnu) ou CHG-006 (rejeu).

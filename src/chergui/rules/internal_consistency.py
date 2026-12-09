@@ -22,10 +22,19 @@ références. Trois contrôles, chacun avec son seuil (ADR-0008) :
 
 « Durable » : la divergence doit tenir ``hold_s`` secondes sans interruption ;
 une alerte par épisode et par contrôle. Les sauts brefs relèvent de CHG-004.
+
+Horloge (v0.5.1) : les durées (``hold_s``, fraîcheur ``max_age_s``, référence
+d'altitude) se mesurent sur l'horloge **du drone**, ``time_boot_ms`` de
+``GLOBAL_POSITION_INT`` et ``SCALED_PRESSURE``. Les messages sans horodatage
+(``GPS_RAW_INT``, dont ``time_usec`` peut être une date UNIX, et ``VFR_HUD``)
+reçoivent la dernière heure du drone connue. La règle fonctionne donc à
+l'identique en direct et en analyse de fichier, où tous les messages ont la
+même heure de réception. Un drone qui n'envoie pas ``time_boot_ms`` (valeur 0)
+est mesuré à l'heure de réception. Si l'horloge du drone recule de plus de
+``REBOOT_BACKSTEP_S``, c'est un redémarrage : son état est remis à zéro.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
 
 from chergui.alerts import Alert
 from chergui.config import ConfigError
@@ -34,25 +43,29 @@ from chergui.rules.base import Observation, Rule
 
 FIX_3D = 3
 UNKNOWN_VELOCITY = 0xFFFF  # GPS_RAW_INT.vel : 65535 = inconnue
+REBOOT_BACKSTEP_S = 1.0  # recul de l'horloge du drone au-delà duquel on suppose un redémarrage
+TIMESTAMPED = ("GLOBAL_POSITION_INT", "SCALED_PRESSURE")  # messages porteurs de time_boot_ms
 
 
 @dataclass
 class _Sample:
-    """Dernière valeur d'une source et son heure de réception."""
+    """Dernière valeur d'une source et son heure (secondes, horloge du drone)."""
 
-    at: datetime
+    at: float
     values: dict
 
 
 @dataclass
 class _Drone:
-    """État suivi pour un drone."""
+    """État suivi pour un drone ; toutes les heures sont en secondes sur son horloge."""
 
+    clock_source: str | None = None  # "vehicle" (time_boot_ms) ou "reception"
+    clock: float | None = None
     sources: dict[str, _Sample] = field(default_factory=dict)
     altitude_reference: float | None = None
     altitude_source: str | None = None
-    reference_updated_at: datetime | None = None
-    diverging_since: dict[str, datetime] = field(default_factory=dict)
+    reference_updated_at: float | None = None
+    diverging_since: dict[str, float] = field(default_factory=dict)
     reported: set[str] = field(default_factory=set)
 
 
@@ -84,20 +97,25 @@ class InternalConsistency(Rule):
         values = _extract(obs)
         if values is None or not self.fleet.is_allowed(obs.sysid, obs.compid):
             return []
-        drone = self._drones.setdefault((obs.sysid, obs.compid), _Drone())
-        drone.sources[obs.type] = _Sample(obs.received_at, values)
+        key = (obs.sysid, obs.compid)
+        drone = self._drones.setdefault(key, _Drone())
+        if _rebooted(drone, obs):  # on repart d'un état vierge
+            drone = self._drones[key] = _Drone()
+        now = _tick(drone, obs)
+        if now is None:  # aucune heure connue pour ce drone (pas encore de message horodaté)
+            return []
+        drone.sources[obs.type] = _Sample(now, values)
         if obs.type != "GLOBAL_POSITION_INT":
             return []
-        return self._evaluate(obs, drone)
+        return self._evaluate(obs, drone, now)
 
-    def _fresh(self, drone: _Drone, msg_type: str, now: datetime) -> dict | None:
+    def _fresh(self, drone: _Drone, msg_type: str, now: float) -> dict | None:
         sample = drone.sources.get(msg_type)
-        if sample is None or (now - sample.at).total_seconds() > self.options["max_age_s"]:
+        if sample is None or now - sample.at > self.options["max_age_s"]:
             return None
         return sample.values
 
-    def _evaluate(self, obs: Observation, drone: _Drone) -> list[Alert]:
-        now = obs.received_at
+    def _evaluate(self, obs: Observation, drone: _Drone, now: float) -> list[Alert]:
         gps = self._fresh(drone, "GPS_RAW_INT", now)
         estimate = drone.sources["GLOBAL_POSITION_INT"].values
         if gps is None or gps["fix_type"] < FIX_3D or not gps["lat"] or not estimate["lat"]:
@@ -117,13 +135,13 @@ class InternalConsistency(Rule):
             measures["altitude"] = (abs(altitude), self.options["max_altitude_m"], "m")
         alerts = []
         for check, (value, threshold, unit) in measures.items():
-            alert = self._track(obs, drone, check, value, threshold, unit, gps, estimate)
+            alert = self._track(obs, drone, now, check, value, threshold, unit, gps, estimate)
             if alert is not None:
                 alerts.append(alert)
         return alerts
 
     def _altitude_deviation(
-        self, drone: _Drone, gps: dict, estimate: dict, now: datetime
+        self, drone: _Drone, gps: dict, estimate: dict, now: float
     ) -> float | None:
         """Écart (GPS − référence indépendante) moins sa référence lente, en mètres."""
         baro = self._fresh(drone, "SCALED_PRESSURE", now)
@@ -141,20 +159,20 @@ class InternalConsistency(Rule):
         if calm and "altitude" not in drone.diverging_since:
             # Cohérent : la référence suit lentement (météo, dérive lente du GPS),
             # avec une constante de temps de reference_time_constant_s.
-            elapsed = (now - drone.reference_updated_at).total_seconds()
+            elapsed = now - drone.reference_updated_at
             weight = min(1.0, max(0.0, elapsed) / self.options["reference_time_constant_s"])
             drone.altitude_reference += weight * (offset - drone.altitude_reference)
         drone.reference_updated_at = now
         return deviation
 
-    def _track(self, obs, drone, check, value, threshold, unit, gps, estimate) -> Alert | None:
+    def _track(self, obs, drone, now, check, value, threshold, unit, gps, estimate) -> Alert | None:
         """Gère l'épisode de divergence d'un contrôle ; renvoie l'alerte au bout de hold_s."""
         if value <= threshold:
             drone.diverging_since.pop(check, None)
             drone.reported.discard(check)
             return None
-        since = drone.diverging_since.setdefault(check, obs.received_at)
-        held = (obs.received_at - since).total_seconds()
+        since = drone.diverging_since.setdefault(check, now)
+        held = now - since
         if held < self.options["hold_s"] or check in drone.reported:
             return None
         drone.reported.add(check)
@@ -164,6 +182,7 @@ class InternalConsistency(Rule):
             "threshold": threshold,
             "unit": unit,
             "held_s": round(held, 1),
+            "clock": drone.clock_source,
             "gps": {
                 "lat": gps["lat"],
                 "lon": gps["lon"],
@@ -185,6 +204,33 @@ class InternalConsistency(Rule):
             f"{value:.1f} {unit} (seuil {threshold:g} {unit}) depuis {held:.0f} s"
         )
         return self.alert(obs, description, evidence, dedup_key=check)
+
+
+def _rebooted(drone: _Drone, obs: Observation) -> bool:
+    """Vrai si l'horloge du drone recule nettement : redémarrage (ou trame très en retard)."""
+    return (
+        drone.clock_source == "vehicle"
+        and obs.type in TIMESTAMPED
+        and drone.clock is not None
+        and obs.message.time_boot_ms / 1000 < drone.clock - REBOOT_BACKSTEP_S
+    )
+
+
+def _tick(drone: _Drone, obs: Observation) -> float | None:
+    """Avance l'horloge du drone et renvoie l'heure du message (``None`` si encore inconnue).
+
+    Au premier message horodaté, le drone est rangé une fois pour toutes sur
+    l'horloge du véhicule (``time_boot_ms`` > 0) ou, à défaut, sur l'heure de
+    réception : on ne mélange jamais deux horloges pour un même drone.
+    """
+    if obs.type in TIMESTAMPED and drone.clock_source is None:
+        drone.clock_source = "vehicle" if obs.message.time_boot_ms > 0 else "reception"
+    if drone.clock_source == "reception":
+        drone.clock = obs.received_at.timestamp()
+    elif drone.clock_source == "vehicle" and obs.type in TIMESTAMPED:
+        # léger désordre (< REBOOT_BACKSTEP_S) : l'horloge ne recule pas
+        drone.clock = max(obs.message.time_boot_ms / 1000, drone.clock or 0.0)
+    return drone.clock
 
 
 def _extract(obs: Observation) -> dict | None:
