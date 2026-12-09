@@ -1,0 +1,63 @@
+# Labo Chergui : 3 drones ArduCopter simulés (SITL) + routeur MAVLink.
+# Lancement : ./lab/up.sh   Arrêt : ./lab/down.sh
+#
+# Réseaux :
+# - labnet (internal: true) : drones et routeur, sans accès à Internet ;
+# - hote : réseau du routeur seul, nécessaire pour publier son port TCP
+#   (Docker ne publie pas de port sur un réseau interne), en 127.0.0.1 uniquement.
+
+name: chergui-lab
+
+x-drone: &drone
+  image: chergui-lab-sitl:dev
+  build: ./sitl
+  restart: unless-stopped
+  depends_on: [router]
+  read_only: true
+  tmpfs: [/home/sitl]          # eeprom.bin et journaux SITL, jetables
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  deploy:
+    resources:
+      limits: { cpus: "1.0", memory: 256M }
+
+services:
+  router:
+    image: chergui-lab-router:dev
+    build: ./router
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:5760:5760"
+    networks:
+      labnet:
+        ipv4_address: 172.28.0.10
+      hote: {}
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  drone1:
+    <<: *drone
+    environment: { SYSID: "1", ROUTER_ADDR: "172.28.0.10:14551", HOME_POS: "33.5731,-7.5898,10,0" }
+    networks: { labnet: { ipv4_address: 172.28.0.21 } }
+
+  drone2:
+    <<: *drone
+    environment: { SYSID: "2", ROUTER_ADDR: "172.28.0.10:14552", HOME_POS: "33.5735,-7.5890,10,90" }
+    networks: { labnet: { ipv4_address: 172.28.0.22 } }
+
+  drone3:
+    <<: *drone
+    environment: { SYSID: "3", ROUTER_ADDR: "172.28.0.10:14553", HOME_POS: "33.5727,-7.5905,10,180" }
+    networks: { labnet: { ipv4_address: 172.28.0.23 } }
+
+networks:
+  labnet:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+  hote: {}

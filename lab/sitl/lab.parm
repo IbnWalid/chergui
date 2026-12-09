@@ -1,0 +1,8 @@
+# Paramètres communs aux drones du labo (s'ajoutent à copter.parm).
+# Télémétrie émise d'elle-même sur SERIAL0, sans qu'une station sol la demande :
+# le capteur peut ainsi rester purement passif.
+# Depuis ArduPilot 4.7, les anciens SR0_* s'appellent MAV1_* (canal SERIAL0).
+MAV1_POSITION 4
+MAV1_EXTRA1 4
+MAV1_EXTRA2 4
+MAV1_EXT_STAT 2
