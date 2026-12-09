@@ -8,7 +8,7 @@
 - [x] Documentation : démarrage rapide dans le README, ADR des choix, modèle de menaces (docs/threat-model.md)
 
 ## En cours — Phase 2 : capteur v0.1
-- [ ] Corrections de la revue de la phase 1 : renommer le champ signed en signature_present (code, tests, README, ADR) ; ajouter le contrôle de la charte comme hook local dans .pre-commit-config.yaml (TM-005) ; ajouter pip-audit à pre-commit ; ajouter une CI GitHub Actions (uv sync, pytest, pre-commit) avec des actions épinglées par SHA.
+- [x] Corrections de la revue de la phase 1 : renommer le champ signed en signature_present (code, tests, README, ADR) ; ajouter le contrôle de la charte comme hook local dans .pre-commit-config.yaml (TM-005) ; ajouter pip-audit à pre-commit ; ajouter une CI GitHub Actions (uv sync, pytest, pre-commit) avec des actions épinglées par SHA.
 - [ ] Robustesse du décodeur : tests de propriétés avec hypothesis (flux aléatoires, octets parasites, trames tronquées). Aucune exception, aucune trame valide perdue.
 - [ ] Moteur de règles et format d'alerte : alerte JSON documentée dans docs/alert-format.md (rule.id, rule.level, description, sysid, compid, preuves), configuration de la flotte en YAML (liste blanche des sysid/compid autorisés).
 - [ ] Règle « émetteur inconnu » : sysid/compid absent de la liste blanche.

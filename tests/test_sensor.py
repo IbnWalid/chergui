@@ -20,21 +20,21 @@ def test_run_writes_one_json_line_per_message(fixed_clock):
             "sysid": 1,
             "compid": 1,
             "type": "HEARTBEAT",
-            "signed": False,
+            "signature_present": False,
         },
         {
             "timestamp": "2026-01-02T03:04:05.678+00:00",
             "sysid": 2,
             "compid": 1,
             "type": "HEARTBEAT",
-            "signed": True,
+            "signature_present": True,
         },
         {
             "timestamp": "2026-01-02T03:04:05.678+00:00",
             "sysid": 3,
             "compid": 190,
             "type": "HEARTBEAT",
-            "signed": False,
+            "signature_present": False,
         },
     ]
     assert stats == SensorStats(messages=3, bad_frames=0)

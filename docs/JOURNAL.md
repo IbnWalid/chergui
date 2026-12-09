@@ -103,3 +103,22 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : la priorité « high » de TM-004 (`signed` falsifiable) et les
   recommandations de TM-005 (contrôle de la charte aussi dans pre-commit, pas
   seulement dans le hook de Claude Code).
+
+## 2026-12-09 — Phase 2 : corrections de la revue de la phase 1
+
+- **Fait** : champ `signed` → `signature_present` (et `is_signed` → `has_signature`) dans le
+  code, les tests, le README, l'ADR-0003 (note datée) et le modèle de menaces. Contrôle de
+  la charte dans pre-commit (hook local `pygrep`) + `tests/test_charte.py` (analyse AST :
+  aucun appel d'envoi, `write` réservé aux flux de sortie, `MAVLink(file=None)` obligatoire).
+  pip-audit dans pre-commit (`scripts/audit-deps.sh`). CI GitHub Actions (`.github/workflows/ci.yml`).
+- **Choix** : pip-audit en hook *local* qui audite `uv export` (versions exactes de `uv.lock`) ;
+  le hook officiel n'audite que son propre environnement. CI : actions épinglées par SHA
+  (checkout v7.0.1, setup-uv v10.4.2), `permissions: contents: read`, `persist-credentials: false`.
+  Vérifié que le hook et le test AST attrapent un `sendto` et un `MAVLink(file=sys.stdout)` plantés.
+- **Dépendance (dev)** : `pip-audit` 2.10.1 (PyPA, maintenu par Trail of Bits). Alternatives :
+  `safety` (base commerciale), `uvx pip-audit` (version non figée). Coût : ~10 dépendances
+  transitives (requests, rich…) limitées au groupe dev, absentes de l'image du capteur.
+- **Incident** : la session a commencé sur `main` (fusion faite entre-temps) et le commit de
+  la feuille de route y est parti. `dev` a été avancé jusqu'à ce commit ; remettre `main` en
+  place (`git branch -f main 24e3d37`) a été refusé par le mode auto → décision laissée à Amine.
+- **À relire** : la CI n'a jamais tourné (rien n'est poussé) ; le hook pip-audit a besoin du réseau.

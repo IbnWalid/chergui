@@ -2,6 +2,8 @@
 
 - **Statut** : accepté
 - **Date** : 2026-12-09
+- **Mise à jour** : 2026-12-09 (phase 2) — champ `signed` renommé `signature_present`
+  après la revue de la phase 1 : l'ancien nom laissait croire à une signature vérifiée.
 
 ## Contexte
 
@@ -34,11 +36,11 @@ Option 3.
 - Messages d'identifiant inconnu (CRC invérifiable) : acceptés seulement si
   aucune trame connue valide ne commence à l'intérieur et si la trame suivante
   est valide (profondeur bornée à 8).
-- `signed` = présence du bloc de signature (drapeau d'en-tête), **pas** sa
+- `signature_present` = présence du bloc de signature (drapeau d'en-tête), **pas** sa
   validité : sans clé, rien ne peut être vérifié, et pymavlink répondrait
   toujours `False`.
 - Sortie : une ligne JSON par message sur stdout (`timestamp`, `sysid`,
-  `compid`, `type`, `signed`), bilan sur stderr. Format directement lisible par
+  `compid`, `type`, `signature_present`), bilan sur stderr. Format directement lisible par
   Wazuh (décodeur JSON) ou par `jq`.
 
 ## Conséquences
@@ -48,5 +50,5 @@ Option 3.
   testable sans réseau (octets en entrée, messages en sortie).
 - **Négatives** : ~150 lignes de logique de découpage à maintenir ; un message
   inconnu en toute fin de flux ou suivi de bruit est écarté.
-- **À surveiller** : `signed` ne doit jamais servir de preuve dans une règle
+- **À surveiller** : `signature_present` ne doit jamais servir de preuve dans une règle
   (voir `docs/threat-model.md`, TM-004).

@@ -31,10 +31,10 @@ docker compose -f lab/compose.yaml logs -f capteur
 Exemple de sortie :
 
 ```json
-{"timestamp": "2026-12-09T00:08:21.236+00:00", "sysid": 1, "compid": 1, "type": "HEARTBEAT", "signed": false}
+{"timestamp": "2026-12-09T00:08:21.236+00:00", "sysid": 1, "compid": 1, "type": "HEARTBEAT", "signature_present": false}
 ```
 
-`signed` indique qu'un bloc de signature MAVLink2 est **présent**, pas qu'il est
+`signature_present` indique qu'un bloc de signature MAVLink2 est **présent**, pas qu'il est
 valide : le capteur n'a pas de clé (voir [ADR-0003](docs/adr/0003-conception-du-capteur-passif.md)).
 
 Autres façons de lancer le capteur :
@@ -88,8 +88,12 @@ Cette charte n'est pas négociable et s'applique à tout le dépôt.
 - Aucun secret dans Git : configuration par variables d'environnement, avec
   un modèle `.env.example` sans valeur réelle dès qu'une variable sensible
   apparaîtra (la phase 1 n'en utilise aucune).
-- `pre-commit` lance `gitleaks` (détection de secrets) et `ruff` (style et
-  règles de sécurité) avant chaque commit.
+- `pre-commit` lance avant chaque commit : `gitleaks` (secrets), `ruff` (style et
+  règles de sécurité), le contrôle de la charte (aucun appel d'émission dans
+  `src/chergui`, doublé d'un test AST) et `pip-audit` (vulnérabilités connues des
+  dépendances de `uv.lock`).
+- La CI GitHub Actions rejoue tests et vérifications à chaque push (actions
+  épinglées par SHA, jeton en lecture seule).
 - Signaler une vulnérabilité : voir [SECURITY.md](SECURITY.md).
 
 ## Développement

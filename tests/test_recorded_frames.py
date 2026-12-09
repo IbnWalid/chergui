@@ -16,7 +16,7 @@ import pytest
 from conftest import FIXED_TIME, make_heartbeat, make_heartbeat_v1
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
-from chergui.decoder import FrameDecoder, is_signed, to_record
+from chergui.decoder import FrameDecoder, has_signature, to_record
 from chergui.sensor import run
 
 DATA = Path(__file__).parent / "data"
@@ -44,7 +44,9 @@ def _decode(chunks, flush: bool = True) -> tuple[list[tuple], int]:
     messages = [m for chunk in chunks for m in decoder.feed(chunk)]
     if flush:
         messages += decoder.flush()
-    keys = [(m.get_srcSystem(), m.get_srcComponent(), m.get_type(), is_signed(m)) for m in messages]
+    keys = [
+        (m.get_srcSystem(), m.get_srcComponent(), m.get_type(), has_signature(m)) for m in messages
+    ]
     return keys, decoder.bad_frames
 
 
@@ -65,12 +67,14 @@ def test_recording_heartbeat_rate_is_about_one_hertz(records):
 def test_recording_is_clean_and_unsigned(recording, records):
     _keys, bad = _decode([recording])
     assert bad == 0
-    assert not any(r["signed"] for r in records)  # le labo n'active pas encore la signature
+    assert not any(
+        r["signature_present"] for r in records
+    )  # le labo n'active pas encore la signature
 
 
 def test_recording_records_have_expected_schema(records):
     for record in records:
-        assert set(record) == {"timestamp", "sysid", "compid", "type", "signed"}
+        assert set(record) == {"timestamp", "sysid", "compid", "type", "signature_present"}
         assert isinstance(record["sysid"], int) and 1 <= record["sysid"] <= 255
         assert record["timestamp"].endswith("+00:00")
 
@@ -104,14 +108,14 @@ def test_matches_independent_parser(recording):
 
 def test_signed_frame_is_flagged():
     (message,) = FrameDecoder().feed(make_heartbeat(4, signed=True))
-    assert is_signed(message)
+    assert has_signature(message)
 
 
 def test_mavlink1_frame_is_decoded_and_never_signed():
     frame = make_heartbeat_v1(9)
     assert frame[0] == mavlink.PROTOCOL_MARKER_V1
     (message,) = FrameDecoder().feed(frame)
-    assert (message.get_srcSystem(), message.get_type(), is_signed(message)) == (
+    assert (message.get_srcSystem(), message.get_type(), has_signature(message)) == (
         9,
         "HEARTBEAT",
         False,

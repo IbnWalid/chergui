@@ -187,7 +187,7 @@ def _read_header(buffer: bytearray, pos: int) -> mavlink.MAVLink_header:
     return mavlink.MAVLink_header(msgid, incompat, compat, length, seq, sysid, compid)
 
 
-def is_signed(message: mavlink.MAVLink_message) -> bool:
+def has_signature(message: mavlink.MAVLink_message) -> bool:
     """Indique si la trame porte un bloc de signature MAVLink2.
 
     On lit le drapeau de l'en-tête et non ``message.get_signed()`` : sans clé,
@@ -202,12 +202,12 @@ def to_record(message: mavlink.MAVLink_message, received_at: datetime) -> dict:
 
     Champs : ``timestamp`` (réception, ISO 8601 UTC à la milliseconde),
     ``sysid``, ``compid``, ``type`` (nom MAVLink, ex. ``HEARTBEAT``) et
-    ``signed`` (voir :func:`is_signed`).
+    ``signature_present`` (voir :func:`has_signature`).
     """
     return {
         "timestamp": received_at.isoformat(timespec="milliseconds"),
         "sysid": message.get_srcSystem(),
         "compid": message.get_srcComponent(),
         "type": message.get_type(),
-        "signed": is_signed(message),
+        "signature_present": has_signature(message),
     }

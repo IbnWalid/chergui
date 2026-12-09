@@ -8,7 +8,7 @@ Chergui est un capteur **passif** : il lit du trafic MAVLink non fiable et produ
 des enregistrements JSON destinés, plus tard, à Wazuh. Les risques principaux ne
 sont donc pas le vol de données (il n'en détient pas de sensibles), mais
 **l'aveuglement du capteur** (désynchronisation de l'analyse, saturation),
-**la confiance mal placée dans ses sorties** (le champ `signed` signifie
+**la confiance mal placée dans ses sorties** (le champ `signature_present` signifie
 « signature présente », pas « signature valide » ; un sysid se falsifie librement)
 et **la transformation du capteur en émetteur** (violation de la charte par une
 modification de code ou une dépendance compromise). La chaîne
@@ -150,7 +150,7 @@ flowchart LR
    fausse longueur et avale la commande → l'attaque passe inaperçue. *(Corrigé :
    resynchronisation octet par octet, testée sur 200 tirages aléatoires.)*
 2. **Paraître signé** : l'attaquant met le drapeau de signature et 13 octets
-   quelconques sur une commande → le capteur écrit `"signed": true` → une règle
+   quelconques sur une commande → le capteur écrit `"signature_present": true` → une règle
    naïve « commande non signée » ne se déclenche pas.
 3. **Usurper un drone** : l'attaquant émet avec le sysid d'un drone légitime →
    les enregistrements attribuent ses messages au drone → enquête faussée.
@@ -176,7 +176,7 @@ flowchart LR
 | TM-001 | Attaquant sur le lien | Peut émettre sur le lien | Octets parasites / fausses amorces pour désynchroniser l'analyse | Trames non vues | Visibilité | Resynchronisation octet par octet, validation des inconnus (`decoder.py` `_extract`, `_known_frame_inside`) ; tests de bruit (`tests/test_recorded_frames.py`) | Message inconnu suivi de bruit écarté (scénario 8) | Garder le test de propriété ; ajouter un fuzzing continu (Hypothesis ou Atheris) | Taux de `bad_frames` anormal → alerte « lien bruité ou attaque » | moyenne | haute | medium |
 | TM-002 | Attaquant réseau | Port UDP du capteur joignable | Inondation, datagrammes géants | Perte de visibilité, CPU | Visibilité | Coût linéaire du décodeur (test 64 Ko), tampon borné (~2,3 Ko d'attente max), limites CPU/mémoire Compose | Pas de filtrage d'émetteur, pas de limite de débit | N'accepter que l'IP du routeur (`--allow-from`), pare-feu hôte, taille de tampon socket réglable | Compteur de datagrammes/s, écart avec le débit attendu de la flotte | faible (labo) | moyenne | medium |
 | TM-003 | Consommateur lent | SIEM en retard | La sortie bloque la boucle de lecture | Pertes UDP silencieuses | Visibilité | `flush` par bloc (`sensor.py` `_write`) | Lecture et écriture dans le même fil, pas de compteur de pertes | File bornée entre lecture et écriture, compteur de messages abandonnés exposé dans le bilan | Comparer les numéros de séquence MAVLink (`seq`) par émetteur pour mesurer les pertes | moyenne | moyenne | medium |
-| TM-004 | Attaquant sur le lien | Peut émettre | Drapeau de signature + faux bloc ; ou sysid usurpé | Fausse confiance dans `signed` ; attribution erronée | Exactitude des sorties | Documentation explicite de `signed` = présence (`decoder.py` `is_signed`, ADR-0003) | Aucune vérification possible sans clé | Règles phase 2 : ne jamais traiter `signed` comme une preuve ; détecter les ruptures de `seq`, de timestamp de signature et les sysid dupliqués ; vérification optionnelle avec clé dans un composant séparé | Doublons de sysid, sauts de `seq`, timestamps de signature non croissants | haute | haute | high |
+| TM-004 | Attaquant sur le lien | Peut émettre | Drapeau de signature + faux bloc ; ou sysid usurpé | Fausse confiance dans `signature_present` ; attribution erronée | Exactitude des sorties | Documentation explicite de `signature_present` = présence (`decoder.py` `has_signature`, ADR-0003) | Aucune vérification possible sans clé | Règles phase 2 : ne jamais traiter `signature_present` comme une preuve ; détecter les ruptures de `seq`, de timestamp de signature et les sysid dupliqués ; vérification optionnelle avec clé dans un composant séparé | Doublons de sysid, sauts de `seq`, timestamps de signature non croissants | haute | haute | high |
 | TM-005 | Erreur ou code malveillant | Modification de `src/chergui/` | Ajout d'un envoi MAVLink | Capteur devenu émetteur | Propriété passive | pymavlink sans sortie (`file=None`), sources en lecture seule, hook de charte (`.claude/hooks/charte-defensive.sh`) | Le hook ne protège que les éditions faites par Claude Code et repose sur un `grep` | Ajouter le même contrôle dans pre-commit (hook local) et un test qui échoue si un module de `src/chergui` appelle `send`/`sendto`/`sendall`/`write` sur une socket | Capture réseau du labo : tout paquet sortant du capteur est une anomalie | faible | haute | medium |
 | TM-006 | Chaîne d'approvisionnement | Paquet ou image compromis | Code malveillant à l'installation ou à l'exécution | Compromission de l'hôte du capteur | Dépendances, hôte | `uv.lock` avec empreintes, `--frozen` dans le `Dockerfile`, hooks pre-commit figés par SHA, sources GitHub tag + SHA vérifiés | Images de base par tag (pas par digest) ; `fastcrc` (natif, un mainteneur) traite chaque trame | Épingler les images par digest ; surveiller pymavlink/fastcrc (Dependabot ou `uv lock --upgrade` revu) ; option sans `fastcrc` (pymavlink a un repli pur Python) à évaluer | Diff de `uv.lock` relu à chaque mise à jour | faible | haute | medium |
 | TM-007 | Contributeur | Accès en écriture au dépôt | Commit d'un secret | Fuite | Dépôt | gitleaks en pre-commit, `.gitignore`, règles de refus de lecture `.env*` | gitleaks local contournable (`--no-verify`) | gitleaks aussi en CI à l'ouverture d'une PR | Alerte de secret scanning GitHub | faible | moyenne | low |
@@ -198,7 +198,7 @@ flowchart LR
 
 | Chemin | Pourquoi | Menaces |
 |--------|----------|---------|
-| `src/chergui/decoder.py` | Analyse d'octets hostiles, resynchronisation, sens de `signed` | TM-001, TM-004 |
+| `src/chergui/decoder.py` | Analyse d'octets hostiles, resynchronisation, sens de `signature_present` | TM-001, TM-004 |
 | `src/chergui/sources.py` | Seul code réseau ; doit rester en lecture seule | TM-002, TM-005 |
 | `src/chergui/sensor.py` | Couplage lecture/écriture, contre-pression | TM-003 |
 | `uv.lock`, `Dockerfile`, `lab/*/Dockerfile` | Chaîne d'approvisionnement | TM-006 |

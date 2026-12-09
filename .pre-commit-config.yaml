@@ -27,3 +27,21 @@ repos:
       - id: check-added-large-files
       - id: check-merge-conflict
       - id: detect-private-key
+  # Charte défensive (TM-005) : le capteur n'émet jamais de MAVLink.
+  # Même contrôle que .claude/hooks/charte-defensive.sh, mais pour tout commit,
+  # quel que soit l'auteur. Complété par tests/test_charte.py (analyse AST).
+  - repo: local
+    hooks:
+      - id: charte-defensive
+        name: charte défensive (aucune émission dans src/chergui)
+        language: pygrep
+        entry: '_send\(|\.(send|sendto|sendall|sendmsg)\(|arducopter_(arm|disarm)|\.set_mode|mavlink_connection'
+        files: ^src/chergui/.*\.py$
+      # Vulnérabilités connues dans les dépendances verrouillées (pip-audit).
+      # Ne tourne que si pyproject.toml ou uv.lock change (accès réseau requis).
+      - id: pip-audit
+        name: pip-audit (dépendances de uv.lock)
+        language: system
+        entry: scripts/audit-deps.sh
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
