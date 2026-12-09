@@ -23,7 +23,7 @@
 ## En cours — Phase 3 : vue flotte, posture, tableau de bord (v0.5)
 
 ### A. Finitions de la v0.1
-- [ ] Réduire le bruit de CHG-003 : commandes classées par criticité (lecture, contrôle, critique) ; signature attendue ou non par drone dans la flotte ; nouvelle règle CHG-005 « liaison sans signature » (une alerte de posture par liaison, au plus une fois par heure) ; CHG-003 réservée aux commandes de contrôle et critiques, plus grave si la signature était attendue. Le scénario 3 (DO_SET_MODE) reste détecté ; GET_HOME_POSITION ne produit plus d'alerte de niveau ≥ 8. ADR.
+- [x] Réduire le bruit de CHG-003 : commandes classées par criticité (lecture, contrôle, critique) ; signature attendue ou non par drone dans la flotte ; nouvelle règle CHG-005 « liaison sans signature » (une alerte de posture par liaison, au plus une fois par heure) ; CHG-003 réservée aux commandes de contrôle et critiques, plus grave si la signature était attendue. Le scénario 3 (DO_SET_MODE) reste détecté ; GET_HOME_POSITION ne produit plus d'alerte de niveau ≥ 8. ADR.
 - [ ] Durcir le conteneur du capteur : cap_drop ALL + NET_RAW seule, no-new-privileges, lecture seule (tmpfs si besoin), limites mémoire/CPU, utilisateur non root avec capacité de fichier si possible. Démo toujours verte. Mise à jour de TM-009 et de l'ADR-0005.
 - [ ] Dédoublonnage et rejeu : compter les copies écartées par --dedup-window, distinguer copies attendues du routeur et répétitions anormales ; pour les trames signées, horodatage de signature (48 bits) croissant par couple link_id/sysid. Règle CHG-006 « rejeu probable » ; angle mort documenté dans le modèle de menaces.
 

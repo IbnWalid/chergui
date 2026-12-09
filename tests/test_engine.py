@@ -52,7 +52,7 @@ def test_alert_json_format():
         "timestamp": "2026-01-02T03:04:05.678+00:00",
         "sensor": "chergui",
         "format_version": 1,
-        "rule": {"id": "TEST-001", "name": "every_message", "level": 5},
+        "rule": {"id": "TEST-001", "name": "every_message", "level": 5, "category": "detection"},
         "description": "message HEARTBEAT",
         "sysid": 4,
         "compid": 190,

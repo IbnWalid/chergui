@@ -12,7 +12,7 @@ incompatible incrémente ce numéro.
   "timestamp": "2026-12-09T10:15:02.417+00:00",
   "sensor": "chergui",
   "format_version": 1,
-  "rule": {"id": "CHG-001", "name": "unknown_emitter", "level": 10},
+  "rule": {"id": "CHG-001", "name": "unknown_emitter", "level": 10, "category": "detection"},
   "description": "Émetteur inconnu : sysid 200, compid 230 absent de la liste blanche",
   "sysid": 200,
   "compid": 230,
@@ -31,7 +31,8 @@ incompatible incrémente ce numéro.
 | `format_version` | entier | Version de ce format (actuellement `1`) |
 | `rule.id` | texte `CHG-NNN` | Identifiant stable de la règle (catalogue ci-dessous) |
 | `rule.name` | texte | Nom de la règle, identique à sa section dans le YAML de la flotte |
-| `rule.level` | entier 0-15 | Gravité, sur l'échelle des niveaux Wazuh (voir plus bas) |
+| `rule.level` | entier 0-15 | Gravité, sur l'échelle des niveaux Wazuh (voir plus bas) ; peut varier selon le contexte pour une même règle (CHG-003, CHG-005) |
+| `rule.category` | `"detection"` ou `"posture"` | `detection` : comportement anormal observé ; `posture` : faiblesse de configuration, présente même en fonctionnement normal (ajouté en v0.5, compatible : une alerte sans ce champ est une détection) |
 | `description` | texte (français) | Résumé lisible de cette alerte précise |
 | `sysid` | entier 0-255 | Identifiant système MAVLink de l'**émetteur** observé |
 | `compid` | entier 0-255 | Identifiant de composant MAVLink de l'émetteur observé |
@@ -48,9 +49,12 @@ pas l'émetteur (sauf signature vérifiée) : il peut être usurpé
 
 | Niveau | Usage dans Chergui |
 |--------|--------------------|
-| 8 | Anomalie de configuration ou de politique (ex. commande non signée) |
+| 4 | Posture : faiblesse connue et acceptée (liaison non signée, signature non attendue) |
+| 6 | Commande de contrôle non signée, signature non attendue |
+| 8 | Commande critique non signée, signature non attendue |
 | 10 | Anomalie probable d'origine externe (émetteur inconnu, saut GPS) |
-| 12 | Forte présomption d'attaque (identifiant usurpé ou dupliqué) |
+| 10 | Écart à une politique déclarée : commande de contrôle ou liaison non signée alors que la signature est attendue |
+| 12 | Forte présomption d'attaque : identifiant dupliqué, commande critique non signée alors que la signature est attendue |
 
 ## Catalogue des règles
 
@@ -58,8 +62,10 @@ pas l'émetteur (sauf signature vérifiée) : il peut être usurpé
 |-----------|-------------|--------|-------------|----------------------|
 | CHG-001 | `unknown_emitter` | 10 | Couple sysid/compid absent de la liste blanche | `message_type` ; `known_sysid` (sysid déclaré avec d'autres compids ?) ; si oui : `emitter_name`, `allowed_compids` |
 | CHG-002 | `duplicate_id` | 12 | ≥ `min_anomalies` (5) écarts de `seq` hors de 1..`max_gap` (10) en `window_s` (10 s), pour un même sysid/compid | `anomalies`, `window_s`, `last_gap`, `recent_seq` (12 derniers numéros), `message_type` |
-| CHG-003 | `unsigned_command` | 8 | Commande (COMMAND_LONG/INT, SET_MODE, MISSION_* qui modifient la mission) sans bloc de signature, destinée à un véhicule (cible ≠ station sol déclarée) | `message_type`, `target_system`, `target_component`, `target_name` ; selon le type : `command` + `command_name`, `base_mode` + `custom_mode`, `mission_seq` |
+| CHG-003 | `unsigned_command` | 6 / 8 / 10 / 12 | Commande de **contrôle** ou **critique** (`src/chergui/criticality.py`) sans bloc de signature, destinée à un véhicule (cible ≠ station sol déclarée). Les commandes de lecture (ex. `GET_HOME_POSITION`) sont ignorées. Niveau : contrôle 6, critique 8 ; 10 et 12 si la cible déclare `signing_expected` | `message_type`, `criticality`, `signing_expected`, `target_system`, `target_component`, `target_name` ; selon le type : `command` + `command_name`, `base_mode` + `custom_mode`, `param_id`, `mission_seq` |
 | CHG-004 | `gps_jump` | 10 | Entre deux GLOBAL_POSITION_INT du même émetteur : vitesse > `max_speed_mps` (50) et distance ≥ `min_distance_m` (20) | `from`, `to` (lat/lon en degrés), `distance_m`, `interval_s`, `time_source` (`vehicle` ou `reception`), `speed_mps`, `max_speed_mps` |
+
+| CHG-005 | `unsigned_link` | 4 / 10 (posture) | Liaison déclarée (sysid/compid de la liste blanche) avec ≥ `min_messages` (10) trames non signées ; une alerte par liaison, au plus toutes les `repeat_s` (3600 s). Niveau 10 si `signing_expected` | `emitter_name`, `signing_expected`, `period_s`, `messages`, `unsigned`, `mavlink1`, `unsigned_types` (5 types les plus fréquents) |
 
 Les seuils entre parenthèses sont les valeurs par défaut, réglables dans la
 section `rules.<nom>` du YAML de la flotte (voir `src/chergui/rules/`).

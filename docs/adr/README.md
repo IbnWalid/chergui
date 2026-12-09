@@ -12,3 +12,4 @@ options, décision, conséquences. Une ADR acceptée n'est pas réécrite : on e
 | [0004](0004-moteur-de-regles.md) | Moteur de règles en mémoire, alertes JSON Lines, flotte en YAML | accepté |
 | [0005](0005-capteur-en-sonde-reseau.md) | Capteur en sonde réseau passive (source `capture:`) | accepté |
 | [0006](0006-integration-wazuh.md) | Intégration Wazuh : collecte par fichier, décodeur par `program_name`, secrets générés | accepté |
+| [0007](0007-criticite-des-commandes-et-posture.md) | Criticité des commandes et alertes de posture (CHG-003, CHG-005) | accepté |

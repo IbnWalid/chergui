@@ -1,5 +1,8 @@
 # Configuration de la flotte du labo, lue par « chergui watch --config ».
 # Liste blanche : seuls ces couples (sysid, compid) sont des émetteurs légitimes.
+# signing_expected (false par défaut) : le labo n'active pas la signature MAVLink2,
+# comme beaucoup de flottes réelles. Le passer à true rend plus graves CHG-003 et
+# CHG-005 pour ce drone (voir docs/alert-format.md).
 allowed_emitters:
   - {name: drone1, sysid: 1, compids: [1]}
   - {name: drone2, sysid: 2, compids: [1]}

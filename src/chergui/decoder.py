@@ -221,6 +221,14 @@ def has_signature(message: mavlink.MAVLink_message) -> bool:
     return bool(message.get_header().incompat_flags & SIGNED_FLAG)
 
 
+def mavlink_version(message: mavlink.MAVLink_message) -> int:
+    """Renvoie 1 ou 2 selon le marqueur de début de la trame reçue.
+
+    Une trame MAVLink 1 ne peut pas être signée : la signature n'existe qu'en v2.
+    """
+    return 1 if message.get_msgbuf()[0] == MAGIC_V1 else 2
+
+
 def to_record(message: mavlink.MAVLink_message, received_at: datetime) -> dict:
     """Convertit un message décodé en enregistrement prêt à sérialiser en JSON.
 

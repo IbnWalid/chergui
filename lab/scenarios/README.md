@@ -27,8 +27,12 @@ au préalable : `./lab/up.sh`.
   `scenarios` : `./lab/up.sh` ne les démarre pas.
 - Image `gcs` : MAVProxy 1.8.75 installé avec `--require-hashes --no-deps`
   (`lab/gcs/requirements.txt`), sans les modules graphiques (vtk, opencv, matplotlib).
-- Scénario 2 : MAVProxy demande aussi la position de départ au drone 1
-  (`MAV_CMD_GET_HOME_POSITION`), d'où une alerte CHG-003 en plus de CHG-001.
+- Scénario 2 : MAVProxy demande aussi la position de départ au drone
+  (`MAV_CMD_GET_HOME_POSITION`) : commande de **lecture**, elle ne déclenche plus
+  CHG-003 depuis la v0.5 (ADR-0007).
+- Scénarios 3 et 4 : la station sol officielle déclenche aussi CHG-005 (posture,
+  niveau 4) : sa liaison n'est pas signée. Le scénario 4 produit en plus une
+  CHG-003 critique : le réglage du glitch passe par un `PARAM_SET` non signé.
 - Scénario 4 : `param forceload` envoie le paramètre sans télécharger toute la
   liste (`param set` refuse un paramètre inconnu de MAVProxy). Le script remet
   d'abord le glitch à 0 pour partir d'un état connu.

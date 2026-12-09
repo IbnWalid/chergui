@@ -50,6 +50,7 @@ class Rule(ABC):
     id: ClassVar[str]
     name: ClassVar[str]
     level: ClassVar[int]
+    category: ClassVar[str] = "detection"
     OPTIONS: ClassVar[Mapping[str, tuple[type, Any]]] = {}
 
     def __init__(self, fleet: FleetConfig, options: Mapping[str, Any] | None = None) -> None:
@@ -68,17 +69,27 @@ class Rule(ABC):
         """Examine une observation et renvoie les alertes éventuelles."""
 
     def alert(
-        self, obs: Observation, description: str, evidence: dict[str, Any], dedup_key: str = ""
+        self,
+        obs: Observation,
+        description: str,
+        evidence: dict[str, Any],
+        dedup_key: str = "",
+        level: int | None = None,
     ) -> Alert:
-        """Fabrique une alerte de cette règle pour l'émetteur de l'observation."""
+        """Fabrique une alerte de cette règle pour l'émetteur de l'observation.
+
+        ``level`` remplace le niveau par défaut de la règle quand la gravité dépend
+        du contexte (ex. signature attendue ou non).
+        """
         return Alert(
             rule_id=self.id,
             rule_name=self.name,
-            level=self.level,
+            level=self.level if level is None else level,
             description=description,
             sysid=obs.sysid,
             compid=obs.compid,
             timestamp=obs.received_at,
             evidence=evidence,
             dedup_key=dedup_key,
+            category=self.category,
         )

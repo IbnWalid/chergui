@@ -11,12 +11,14 @@ from chergui.rules.duplicate_id import DuplicateId
 from chergui.rules.gps_jump import GpsJump
 from chergui.rules.unknown_emitter import UnknownEmitter
 from chergui.rules.unsigned_command import UnsignedCommand
+from chergui.rules.unsigned_link import UnsignedLink
 
 RULES: dict[str, type[Rule]] = {
     UnknownEmitter.name: UnknownEmitter,
     DuplicateId.name: DuplicateId,
     UnsignedCommand.name: UnsignedCommand,
     GpsJump.name: GpsJump,
+    UnsignedLink.name: UnsignedLink,
 }
 
 

@@ -269,3 +269,20 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - Tâche 9 validée par Amine : démo 4/4, ligne de base à 0, 10 alertes dans Wazuh
   (100201 : 1, 100202 : 1, 100203 : 6, 100204 : 2). Le bruit de CHG-003 (6 alertes, dont des
   GET_HOME_POSITION) motive la première tâche de la phase 3.
+
+## 2026-12-09 — A1 : bruit de CHG-003, criticité, CHG-005 « liaison sans signature »
+
+- **Fait** : `criticality.py` (lecture / contrôle / critique, MAV_CMD inconnue = contrôle) ;
+  `signing_expected` par émetteur ; CHG-003 limitée au contrôle et au critique, niveaux
+  6/8 (10/12 si signature attendue), preuves `criticality`, `signing_expected`, `param_id` ;
+  CHG-005 (posture, une alerte par liaison et par heure, niveau 4 ou 10) ; champ
+  `rule.category` (`detection` / `posture`). ADR-0007, docs/alert-format.md.
+- **Vérifié** : démo 4/4 ; GET_HOME_POSITION ne produit plus rien ; DO_SET_MODE sort en
+  CHG-003 niveau 8 ; ligne de base à 0 détection (4 alertes de posture au démarrage : les
+  3 drones + la station sol, attendu).
+- **Choix** : la ligne de base compte les **détections** : une flotte non signée produit
+  par nature des alertes de posture. Option `messages` de CHG-003 remplacée par
+  `min_criticality` (aucune configuration existante ne l'utilisait).
+- **À relire** : les tables de `criticality.py` (le classement de chaque commande est un
+  jugement) ; le scénario 4 révèle maintenant un PARAM_SET critique non signé (c'est vrai).
+  Wazuh : CHG-005 tombe pour l'instant sur la règle filet 100200 (mise à jour en tâche E).

@@ -33,7 +33,13 @@ wait_for_rule() {
 
 # Affiche les alertes écrites après la ligne $1, une par ligne, lisibles.
 show_alerts() {
-    alerts_since "$1" | jq -r '"  [\(.rule.id) · niveau \(.rule.level)] \(.description)"'
+    alerts_since "$1" | jq -r '"  [\(.rule.id) · niveau \(.rule.level)\(if .rule.category == "posture" then " · posture" else "" end)] \(.description)"'
+}
+
+# Nombre d'alertes d'une catégorie ($2 : detection ou posture) après la ligne $1.
+# Les alertes antérieures au champ « category » comptent comme détection.
+count_category() {
+    alerts_since "$1" | jq -s --arg c "$2" '[.[] | select((.rule.category // "detection") == $c)] | length'
 }
 
 # Lance la station sol MAVProxy du labo avec une commande shell ($1).

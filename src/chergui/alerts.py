@@ -6,6 +6,9 @@ from typing import Any
 
 SENSOR_NAME = "chergui"
 FORMAT_VERSION = 1
+# « detection » : comportement anormal observé ; « posture » : faiblesse de
+# configuration (ex. liaison non signée), constatée même en fonctionnement normal.
+CATEGORIES = ("detection", "posture")
 
 
 @dataclass
@@ -23,6 +26,7 @@ class Alert:
     # Clé complémentaire d'anti-répétition (ex. type de commande) ; vide = une
     # alerte par règle et par émetteur pendant le délai de silence.
     dedup_key: str = ""
+    category: str = "detection"
 
     def to_dict(self) -> dict[str, Any]:
         """Renvoie l'alerte au format JSON documenté (docs/alert-format.md)."""
@@ -30,7 +34,12 @@ class Alert:
             "timestamp": self.timestamp.isoformat(timespec="milliseconds"),
             "sensor": SENSOR_NAME,
             "format_version": FORMAT_VERSION,
-            "rule": {"id": self.rule_id, "name": self.rule_name, "level": self.level},
+            "rule": {
+                "id": self.rule_id,
+                "name": self.rule_name,
+                "level": self.level,
+                "category": self.category,
+            },
             "description": self.description,
             "sysid": self.sysid,
             "compid": self.compid,

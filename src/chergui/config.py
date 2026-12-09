@@ -3,7 +3,7 @@
 Exemple (voir lab/fleet.yaml) ::
 
     allowed_emitters:
-      - {name: drone1, sysid: 1, compids: [1]}
+      - {name: drone1, sysid: 1, compids: [1], signing_expected: true}
       - {name: station-sol, sysid: 255, compids: [190], role: ground_station}
     alerts:
       cooldown_s: 60
@@ -40,6 +40,9 @@ class Emitter:
     # « vehicle » (par défaut) ou « ground_station » : sert à savoir dans quel sens
     # va un message (une commande vise un véhicule, pas une station sol).
     role: str = "vehicle"
+    # La signature MAVLink2 est-elle censée être activée sur cette liaison ?
+    # Rend plus graves CHG-003 (commande non signée) et CHG-005 (liaison sans signature).
+    signing_expected: bool = False
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,15 @@ class FleetConfig:
     def ground_station_sysids(self) -> frozenset[int]:
         """Renvoie les sysid déclarés comme stations sol."""
         return frozenset(e.sysid for e in self.emitters if e.role == "ground_station")
+
+    def emitter(self, sysid: int) -> Emitter | None:
+        """Renvoie l'émetteur déclaré pour un sysid, ou None s'il est inconnu."""
+        return next((e for e in self.emitters if e.sysid == sysid), None)
+
+    def signing_expected(self, sysid: int | None) -> bool:
+        """Indique si la signature est attendue pour ce sysid (inconnu : non)."""
+        emitter = self.emitter(sysid) if sysid is not None else None
+        return emitter is not None and emitter.signing_expected
 
     def emitter_name(self, sysid: int) -> str | None:
         """Renvoie le nom déclaré pour un sysid, ou None s'il est inconnu."""
@@ -125,7 +137,10 @@ def _parse_emitters(raw: object) -> tuple[Emitter, ...]:
         where = f"allowed_emitters[{index}]"
         if not isinstance(item, dict):
             raise ConfigError(f"{where} doit être un dictionnaire")
-        _reject_unknown(item, {"name", "sysid", "compids", "role"}, where)
+        _reject_unknown(item, {"name", "sysid", "compids", "role", "signing_expected"}, where)
+        signing_expected = item.get("signing_expected", False)
+        if not isinstance(signing_expected, bool):
+            raise ConfigError(f"{where}.signing_expected : true ou false attendu")
         name, sysid, compids = item.get("name"), item.get("sysid"), item.get("compids")
         role = item.get("role", "vehicle")
         if role not in ROLES:
@@ -139,7 +154,7 @@ def _parse_emitters(raw: object) -> tuple[Emitter, ...]:
         if sysid in seen:
             raise ConfigError(f"{where} : sysid {sysid} déclaré deux fois")
         seen.add(sysid)
-        emitters.append(Emitter(name, sysid, frozenset(compids), role))
+        emitters.append(Emitter(name, sysid, frozenset(compids), role, signing_expected))
     return tuple(emitters)
 
 
