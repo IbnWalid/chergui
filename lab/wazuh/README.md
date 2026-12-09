@@ -10,7 +10,8 @@ applique [le décodeur et les règles Chergui](../../wazuh/).
 ./lab/up.sh                 # labo (drones, routeur, capteur)
 ./lab/wazuh/up.sh           # Wazuh : 1re fois, génère certificats et mots de passe
 ./lab/scenarios/02-station-sol-inconnue.sh   # une alerte, par exemple
-./lab/wazuh/check.sh        # décompte des alertes Chergui arrivées dans l'indexeur
+./lab/wazuh/check.sh        # décompte des alertes Chergui arrivées dans l'indexeur (tout l'historique)
+./lab/wazuh/check.sh --since 2026-12-09T22:00:00Z   # seulement depuis cet instant (UTC)
 ```
 
 Tableau de bord : <https://127.0.0.1:8443>, utilisateur `admin`, mot de passe

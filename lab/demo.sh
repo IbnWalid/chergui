@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # Démo Chergui : lance les scénarios du labo (lab/scenarios/0*.sh, un par règle,
-# CHG-001 à CHG-008) l'un après l'autre et affiche les
-# alertes du capteur. Démarre le labo s'il ne tourne pas. Si Wazuh tourne
-# (./lab/wazuh/up.sh), vérifie aussi que les alertes y sont arrivées.
+# CHG-001 à CHG-008) l'un après l'autre et affiche les alertes du capteur.
+# Démarre le labo s'il ne tourne pas. Si Wazuh tourne (./lab/wazuh/up.sh),
+# vérifie aussi que les alertes DE CETTE DÉMO y sont arrivées (check.sh --since).
+# Bilan : répartition des alertes de la démo par scénario et par règle ; les
+# CHG-003 provoquées par le banc de test lui-même sont comptées à part.
 # Option : --pause N (secondes entre deux scénarios, 5 par défaut).
 set -euo pipefail
 LAB="$(cd "$(dirname "$0")" && pwd)"
 COMPOSE=(docker compose -f "$LAB/compose.yaml")
 pause=5
 if [[ ${1:-} == --pause ]]; then pause=${2:?--pause N}; fi
+MAX_PER_RULE_AND_SCENARIO=20   # au-delà : agrégation à revoir (objectif v0.5.1)
+MAX_DEMO_TOTAL=40              # objectif : moins de 40 alertes pour toute la démo
 
 title() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
@@ -18,13 +22,26 @@ if [[ -z $("${COMPOSE[@]}" ps -q --status running capteur 2>/dev/null) ]]; then
 fi
 
 source "$LAB/scenarios/lib.sh"
+demo_start_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+demo_start=$(alert_count)
+title "Démo du $demo_start_time (UTC)"
+cat <<'TXT'
+  Les scénarios 4, 6, 7 et 8 règlent des paramètres du SIMULATEUR (SIM_*) par
+  PARAM_SET non signé : le capteur les signale (CHG-003, commande critique non
+  signée). C'est le comportement attendu ; ces alertes sont marquées « banc de
+  test » et comptées à part dans le bilan.
+TXT
+
 title "Ligne de base : 10 s de trafic normal"
 start=$(alert_count)
 sleep 10
 baseline=$(count_category "$start" detection)
 echo "  $baseline alerte(s) de détection — attendu : 0"
-posture=$(alerts_since 0 | jq -s '[.[] | select(.rule.category == "posture")] | length')
-echo "  Posture (CHG-005, liaisons sans signature, au plus une fois par heure) : $posture alerte(s) depuis le démarrage du capteur"
+cat <<'TXT'
+  Posture (CHG-005) : une alerte par liaison sans signature, au plus une fois
+  par heure et par processus du capteur. Elles apparaissent au démarrage du
+  capteur et quand une nouvelle liaison se présente (stations sol des scénarios).
+TXT
 
 failed=0
 scenarios=0
@@ -33,21 +50,57 @@ if ((baseline != 0)); then
     echo "✘ Ligne de base non nulle" >&2
     failed=1
 fi
+boundaries=()   # ligne de départ de chaque scénario dans le fichier d'alertes
+names=()
 for scenario in "$LAB"/scenarios/0*.sh; do
     echo
     scenarios=$((scenarios + 1))
+    boundaries+=("$(alert_count)")
+    names+=("$(basename "$scenario" .sh)")
     "$scenario" || failed=$((failed + 1))
     sleep "$pause"
 done
+boundaries+=("$(alert_count)")
 
 if [[ -n $("${COMPOSE[@]}" --profile wazuh ps -q --status running wazuh.manager 2>/dev/null) ]]; then
-    title "Wazuh"
+    title "Wazuh (alertes de cette démo uniquement)"
     sleep 10   # le temps que le manager lise le fichier et que l'indexeur l'ingère
-    "$LAB/wazuh/check.sh" || failed=$((failed + 1))
+    "$LAB/wazuh/check.sh" --since "$demo_start_time" || failed=$((failed + 1))
     echo "  Tableau de bord : https://127.0.0.1:8443 (Threat Hunting, rule.groups: chergui)"
 fi
 
-title "Bilan"
+title "Bilan des alertes de cette démo"
+# Alertes de la démo, chacune étiquetée par son scénario (ou « base » avant le 1er).
+tagged=$(
+    for i in "${!names[@]}"; do
+        from=${boundaries[$i]} to=${boundaries[$((i + 1))]}
+        alerts_since "$from" | head -n $((to - from)) | jq -c --arg s "${names[$i]}" '. + {scenario: $s}'
+    done
+    alerts_since "$demo_start" | head -n $((boundaries[0] - demo_start)) | jq -c '. + {scenario: "base"}'
+)
+report=$(jq -rs --argjson max "$MAX_PER_RULE_AND_SCENARIO" "
+  def bench: $BENCH_JQ;
+  def tag: if bench then \"CHG-003 (banc)\" else .rule.id end;
+  (group_by(.scenario)[] | \"  \(.[0].scenario) : \" + ([group_by(tag)[] | \"\(.[0] | tag) \(length)\"] | join(\", \"))),
+  ([group_by(.scenario)[] | group_by(tag)[] | select(length > \$max) | \"\(.[0].scenario) \(.[0] | tag)\"] | if length > 0 then \"  ✘ plus de \(\$max) alertes pour une règle dans un scénario : \" + join(\", \") else \"  ✔ aucune règle au-delà de \(\$max) alertes par scénario\" end),
+  \"  Par règle : \" + ([group_by(tag)[] | \"\(.[0] | tag) \(length)\"] | join(\", \")),
+  \"TOTAL \(length) \([.[] | select(bench)] | length) \([.[] | select(.rule.category == \"posture\")] | length)\"
+" <<<"$tagged")
+grep -v '^TOTAL' <<<"$report"
+read -r _ total bench posture < <(grep '^TOTAL' <<<"$report")
+grep -q '✘ plus de' <<<"$report" && failed=$((failed + 1))
+echo "  Total : $total alerte(s), dont $bench du banc de test (CHG-003 attendues) et $posture de posture (CHG-005)"
+if ((total >= MAX_DEMO_TOTAL)); then
+    echo "  ✘ objectif : moins de $MAX_DEMO_TOTAL alertes pour la démo complète" >&2
+    failed=$((failed + 1))
+else
+    echo "  ✔ moins de $MAX_DEMO_TOTAL alertes pour la démo complète"
+fi
+echo "  Note : au scénario 1, CHG-006 peut accompagner CHG-002. Quand deux drones partagent"
+echo "  un sysid, le routeur renvoie certaines trames deux fois sur le même chemin : la"
+echo "  répétition est réelle sur le réseau, conséquence de l'identifiant dupliqué."
+
+title "Résultat"
 if ((failed == 0)); then
     echo "✔ $scenarios scénarios : toutes les règles attendues ont été détectées (CHG-001 à CHG-008)."
 else

@@ -46,14 +46,14 @@
 ## En cours — v0.5.1 : finitions
 
 - [x] Tableau de bord : refuser toute requête dont l'en-tête Host n'est pas 127.0.0.1:PORT ou localhost:PORT (protection contre le DNS rebinding), avec des tests. Mise à jour de TM-012 et de l'ADR-0010 (http.server n'est pas prévu pour la production, d'où l'usage strictement local).
-- [ ] Volume d'alertes : mesurer la répartition des alertes par règle pendant la démo ; si une règle dépasse 20 alertes pour un même scénario, corriger l'agrégation. Objectif : moins de 40 alertes pour la démo complète. Résultat documenté.
+- [x] Volume d'alertes : mesurer la répartition des alertes par règle pendant la démo ; si une règle dépasse 20 alertes pour un même scénario, corriger l'agrégation. Objectif : moins de 40 alertes pour la démo complète. Résultat documenté.
 - [x] CHG-007 en analyse de fichier : durées mesurées à partir des horodatages des messages (time_boot_ms) plutôt que de l'horloge, pour que la règle fonctionne aussi hors ligne. Tests.
 - [x] Version écrite à un seul endroit, via importlib.metadata.
 - [x] Exception pour .env.example dans les règles deny et dans le hook protect-files, puis création du fichier s'il est utile.
 - [x] Article de blog : chaque affirmation factuelle sur MAVLink et la signature renvoie à une source (documentation MAVLink, publications), sinon elle est reformulée comme une observation du labo.
 - [ ] Si la CI GitHub a échoué : corriger.
-- [ ] lab/wazuh/check.sh --since <horodatage> : ne compter que les alertes postérieures à un instant donné ; demo.sh note l'heure de départ et affiche à la fin le nombre d'alertes de cette démo uniquement, par règle.
+- [x] lab/wazuh/check.sh --since <horodatage> : ne compter que les alertes postérieures à un instant donné ; demo.sh note l'heure de départ et affiche à la fin le nombre d'alertes de cette démo uniquement, par règle.
 - [x] CHG-008 : au scénario 7, les 3 drones sont décalés mais l'alerte n'en cite que 2 ; au scénario 8, le drone 2 manque. Fenêtre de consensus corrigée pour regrouper tous les drones touchés, avec un test qui l'exige.
-- [ ] La démo annonce que les PARAM_SET non signés du banc de test déclenchent CHG-003 (comportement attendu) et les compte à part dans le bilan.
+- [x] La démo annonce que les PARAM_SET non signés du banc de test déclenchent CHG-003 (comportement attendu) et les compte à part dans le bilan.
 - [x] Expliquer le compteur CHG-005 « 54 alertes depuis le démarrage » à la ligne de base ; vérifier que la limite d'une alerte par heure et par liaison tient vraiment.
-- [ ] check.sh --since : la démo n'affiche que ses propres alertes.
+- [x] check.sh --since : la démo n'affiche que ses propres alertes.

@@ -130,6 +130,14 @@ du simulateur ou avec la station sol standard** (détails : [lab/scenarios/](lab
 | 7 | même glitch GPS simulé sur les 3 drones à la fois | CHG-008 leurrage probable (niveau 12) |
 | 8 | satellites du GPS simulé ramenés de 10 à 4 sur les 3 drones (`SIM_GPS1_NUMSATS`) | CHG-008 brouillage probable (niveau 12) |
 
+Les scénarios 4, 6, 7 et 8 règlent le simulateur par `PARAM_SET` non signé : le capteur
+les signale (CHG-003), c'est attendu ; la démo les marque « banc de test » et les compte
+à part. Elle finit par un **bilan de ses propres alertes** (par scénario et par règle,
+avec `lab/wazuh/check.sh --since` côté Wazuh) et vérifie deux objectifs : aucune règle
+au-delà de 20 alertes dans un scénario, moins de 40 alertes en tout. Mesure du
+2026-12-09 : 36 alertes, dont 12 du banc de test et 7 de posture ; au plus 6 pour une
+règle dans un scénario.
+
 Extrait de sortie :
 
 ```text

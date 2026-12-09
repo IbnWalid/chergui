@@ -571,3 +571,26 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   c'est voulu (un redémarrage du capteur refait l'état des lieux) et désormais écrit.
 - **Démo** : le libellé trompeur est remplacé ; le bilan ne compte que les CHG-005 de la
   démo en cours (7 sur la démo complète, après un redémarrage du capteur).
+
+## 2026-12-09 — v0.5.1 : volume d'alertes, `check.sh --since`, bilan de la démo
+
+Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
+`lab/wazuh/check.sh`, `lab/scenarios/lib.sh`) : un seul commit.
+
+- **Mesure** (démo complète du 2026-12-09 à 22:25 UTC, après redémarrage du capteur) :
+  36 alertes : CHG-003 13 (dont 12 du banc de test), CHG-005 7, CHG-007 5, CHG-004 4,
+  CHG-006 3, CHG-008 2, CHG-001 1, CHG-002 1. Maximum pour une règle dans un scénario :
+  6 (CHG-003 du banc, scénario 7 : 2 réglages × 3 drones). Aucune règle au-delà de 20 :
+  **pas d'agrégation à corriger** ; objectif < 40 tenu. Les « 416 alertes » affichées
+  par Wazuh étaient le cumul de toutes les démos depuis l'installation.
+- **`check.sh --since AAAA-MM-JJTHH:MM:SSZ`** : filtre `range` sur `timestamp` dans
+  l'indexeur ; répartition par règle Chergui (`data.rule.id`) et par règle Wazuh. Le
+  format est contrôlé par une expression régulière avant d'entrer dans la requête JSON.
+- **`demo.sh`** : note l'heure et la ligne de départ, découpe le fichier d'alertes par
+  scénario, affiche le bilan par scénario et par règle, échoue si une règle dépasse 20
+  alertes dans un scénario ou si le total atteint 40. Côté Wazuh, n'affiche que les
+  alertes de la démo (`check.sh --since`).
+- **CHG-003 du banc de test** : la démo l'annonce au départ ; une CHG-003 sur `PARAM_SET`
+  d'un paramètre `SIM_*` est marquée « (banc de test, attendu) » et comptée à part.
+- **À relire** : le filtre « banc de test » repose sur le préfixe `SIM_` ; un vrai
+  `PARAM_SET` non signé d'un paramètre de vol reste compté normalement.

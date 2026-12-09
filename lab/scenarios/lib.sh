@@ -31,9 +31,15 @@ wait_for_rule() {
     done
 }
 
+# Filtre jq : vrai pour une alerte CHG-003 provoquée par le banc de test lui-même,
+# c'est-à-dire le réglage NON SIGNÉ d'un paramètre du simulateur (SIM_*) par
+# set_param. Comportement attendu du capteur, compté à part dans le bilan.
+# shellcheck disable=SC2016
+BENCH_JQ='(.rule.id == "CHG-003" and .evidence.message_type == "PARAM_SET" and ((.evidence.param_id // "") | startswith("SIM_")))'
+
 # Affiche les alertes écrites après la ligne $1, une par ligne, lisibles.
 show_alerts() {
-    alerts_since "$1" | jq -r '"  [\(.rule.id) · niveau \(.rule.level)\(if .rule.category == "posture" then " · posture" else "" end)] \(.description)"'
+    alerts_since "$1" | jq -r "\"  [\\(.rule.id) · niveau \\(.rule.level)\\(if .rule.category == \"posture\" then \" · posture\" else \"\" end)] \\(.description)\\(if $BENCH_JQ then \" (banc de test, attendu)\" else \"\" end)\""
 }
 
 # Nombre d'alertes d'une catégorie ($2 : detection ou posture) après la ligne $1.
