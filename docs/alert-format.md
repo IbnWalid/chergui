@@ -59,9 +59,10 @@ pas l'émetteur (sauf signature vérifiée) : il peut être usurpé
 | CHG-001 | `unknown_emitter` | 10 | Couple sysid/compid absent de la liste blanche | `message_type` ; `known_sysid` (sysid déclaré avec d'autres compids ?) ; si oui : `emitter_name`, `allowed_compids` |
 | CHG-002 | `duplicate_id` | 12 | ≥ `min_anomalies` (5) écarts de `seq` hors de 1..`max_gap` (10) en `window_s` (10 s), pour un même sysid/compid | `anomalies`, `window_s`, `last_gap`, `recent_seq` (12 derniers numéros), `message_type` |
 | CHG-003 | `unsigned_command` | 8 | Commande (COMMAND_LONG/INT, SET_MODE, MISSION_* qui modifient la mission) sans bloc de signature, destinée à un véhicule (cible ≠ station sol déclarée) | `message_type`, `target_system`, `target_component`, `target_name` ; selon le type : `command` + `command_name`, `base_mode` + `custom_mode`, `mission_seq` |
-| CHG-004 | `gps_jump` | 10 | Vitesse implicite entre deux positions au-delà du seuil | *(voir la règle)* |
+| CHG-004 | `gps_jump` | 10 | Entre deux GLOBAL_POSITION_INT du même émetteur : vitesse > `max_speed_mps` (50) et distance ≥ `min_distance_m` (20) | `from`, `to` (lat/lon en degrés), `distance_m`, `interval_s`, `time_source` (`vehicle` ou `reception`), `speed_mps`, `max_speed_mps` |
 
-Le détail des preuves de chaque règle est complété avec la règle elle-même.
+Les seuils entre parenthèses sont les valeurs par défaut, réglables dans la
+section `rules.<nom>` du YAML de la flotte (voir `src/chergui/rules/`).
 
 ## Anti-répétition
 

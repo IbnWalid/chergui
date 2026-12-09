@@ -197,3 +197,17 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **Vérifié** : aucune alerte sur la télémétrie du labo (qui contient MISSION_CURRENT).
 - **À relire** : une commande portant une **fausse** signature n'est pas signalée (le capteur
   n'a pas de clé) ; PARAM_SET n'est pas dans la liste par défaut (à discuter).
+
+## 2026-12-09 — Règle « saut GPS » (CHG-004)
+
+- **Fait** : `rules/gps_jump.py`, niveau 10. Distance de Haversine / temps écoulé entre deux
+  GLOBAL_POSITION_INT du même émetteur ; seuils `max_speed_mps` (50), `min_distance_m` (20),
+  `min_interval_s` (0,2), `max_interval_s` (30). Preuves : positions, distance, intervalle,
+  source de temps, vitesse.
+- **Choix** : horloge du véhicule (`time_boot_ms`) d'abord, heure de réception en secours
+  (redémarrage, deux sources mêlées) ; plancher d'intervalle contre « bruit / temps quasi nul » ;
+  (0, 0) ignoré (pas de fix) ; silence > 30 s = nouvelle référence sans alerte.
+- **Vérifié** : vol normal à 15 m/s silencieux ; saut de 1 km en 0,25 s détecté ; pas de faux
+  positif sur le labo.
+- **À relire** : 50 m/s convient à des multirotors ; un avion rapide demande un seuil plus
+  haut ; un leurre GPS lent et progressif (dérive) reste invisible pour cette règle.

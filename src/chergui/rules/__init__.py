@@ -8,6 +8,7 @@ refusée : une faute de frappe ne doit pas laisser une règle mal réglée.
 from chergui.config import ConfigError, FleetConfig
 from chergui.rules.base import Observation, Rule
 from chergui.rules.duplicate_id import DuplicateId
+from chergui.rules.gps_jump import GpsJump
 from chergui.rules.unknown_emitter import UnknownEmitter
 from chergui.rules.unsigned_command import UnsignedCommand
 
@@ -15,6 +16,7 @@ RULES: dict[str, type[Rule]] = {
     UnknownEmitter.name: UnknownEmitter,
     DuplicateId.name: DuplicateId,
     UnsignedCommand.name: UnsignedCommand,
+    GpsJump.name: GpsJump,
 }
 
 
