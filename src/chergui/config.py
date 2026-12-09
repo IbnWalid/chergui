@@ -4,7 +4,7 @@ Exemple (voir lab/fleet.yaml) ::
 
     allowed_emitters:
       - {name: drone1, sysid: 1, compids: [1]}
-      - {name: station-sol, sysid: 255, compids: [190]}
+      - {name: station-sol, sysid: 255, compids: [190], role: ground_station}
     alerts:
       cooldown_s: 60
     rules:
@@ -23,6 +23,7 @@ import yaml
 
 TOP_LEVEL_KEYS = {"allowed_emitters", "alerts", "rules"}
 DEFAULT_COOLDOWN_S = 60.0
+ROLES = {"vehicle", "ground_station"}
 
 
 class ConfigError(ValueError):
@@ -36,6 +37,9 @@ class Emitter:
     name: str
     sysid: int
     compids: frozenset[int]
+    # « vehicle » (par défaut) ou « ground_station » : sert à savoir dans quel sens
+    # va un message (une commande vise un véhicule, pas une station sol).
+    role: str = "vehicle"
 
 
 @dataclass(frozen=True)
@@ -50,6 +54,11 @@ class FleetConfig:
     def is_allowed(self, sysid: int, compid: int) -> bool:
         """Indique si le couple (sysid, compid) figure dans la liste blanche."""
         return any(e.sysid == sysid and compid in e.compids for e in self.emitters)
+
+    @property
+    def ground_station_sysids(self) -> frozenset[int]:
+        """Renvoie les sysid déclarés comme stations sol."""
+        return frozenset(e.sysid for e in self.emitters if e.role == "ground_station")
 
     def emitter_name(self, sysid: int) -> str | None:
         """Renvoie le nom déclaré pour un sysid, ou None s'il est inconnu."""
@@ -116,8 +125,11 @@ def _parse_emitters(raw: object) -> tuple[Emitter, ...]:
         where = f"allowed_emitters[{index}]"
         if not isinstance(item, dict):
             raise ConfigError(f"{where} doit être un dictionnaire")
-        _reject_unknown(item, {"name", "sysid", "compids"}, where)
+        _reject_unknown(item, {"name", "sysid", "compids", "role"}, where)
         name, sysid, compids = item.get("name"), item.get("sysid"), item.get("compids")
+        role = item.get("role", "vehicle")
+        if role not in ROLES:
+            raise ConfigError(f"{where}.role : {sorted(ROLES)} attendu, reçu {role!r}")
         if not isinstance(name, str) or not name:
             raise ConfigError(f"{where}.name : texte non vide attendu")
         if not _is_byte(sysid) or sysid == 0:
@@ -127,7 +139,7 @@ def _parse_emitters(raw: object) -> tuple[Emitter, ...]:
         if sysid in seen:
             raise ConfigError(f"{where} : sysid {sysid} déclaré deux fois")
         seen.add(sysid)
-        emitters.append(Emitter(name, sysid, frozenset(compids)))
+        emitters.append(Emitter(name, sysid, frozenset(compids), role))
     return tuple(emitters)
 
 

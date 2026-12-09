@@ -183,3 +183,17 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : un même drone relié par deux liens routés ensemble (radio + compagnon)
   aurait deux compteurs et déclencherait la règle : hors périmètre du labo, à documenter
   pour un déploiement réel ; seuils à recaler sur du trafic radio réel (pertes plus fortes).
+
+## 2026-12-09 — Règle « commande non signée » (CHG-003)
+
+- **Fait** : `rules/unsigned_command.py`, niveau 8, anti-répétition par type de commande
+  (un armement et un changement de mode donnent deux alertes). Preuves : cible
+  (sysid, compid, nom), numéro et nom MAV_CMD, mode, numéro d'élément de mission.
+- **Choix d'interprétation de « MISSION_* »** : seuls les messages qui modifient la mission
+  (ITEM, ITEM_INT, COUNT, CLEAR_ALL, SET_CURRENT, WRITE_PARTIAL_LIST) ; ACK, REQUEST*,
+  CURRENT et ITEM_REACHED sont de la télémétrie ou des échanges normaux. Liste configurable
+  et validée contre le dialecte. Sens du message : rôle `ground_station` ajouté (facultatif)
+  à la flotte, pour ignorer les MISSION_ITEM_INT qu'un drone renvoie lors d'un téléchargement.
+- **Vérifié** : aucune alerte sur la télémétrie du labo (qui contient MISSION_CURRENT).
+- **À relire** : une commande portant une **fausse** signature n'est pas signalée (le capteur
+  n'a pas de clé) ; PARAM_SET n'est pas dans la liste par défaut (à discuter).

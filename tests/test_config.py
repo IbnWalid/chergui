@@ -11,7 +11,7 @@ REPO = Path(__file__).parent.parent
 VALID = {
     "allowed_emitters": [
         {"name": "drone1", "sysid": 1, "compids": [1]},
-        {"name": "gcs", "sysid": 255, "compids": [190, 230]},
+        {"name": "gcs", "sysid": 255, "compids": [190, 230], "role": "ground_station"},
     ],
     "alerts": {"cooldown_s": 30},
     "rules": {"exemple": {"seuil": 3}},
@@ -26,6 +26,7 @@ def test_parse_valid_config():
     assert not config.is_allowed(1, 2)
     assert not config.is_allowed(4, 1)
     assert config.emitter_name(255) == "gcs"
+    assert config.ground_station_sysids == {255}
     assert config.rules == {"exemple": {"seuil": 3}}
 
 
@@ -66,6 +67,7 @@ def test_defaults_when_optional_sections_missing():
             "deux fois",
         ),
         ({**VALID, "rules": {"exemple": 3}}, "dictionnaire d'options"),
+        ({"allowed_emitters": [{"name": "x", "sysid": 1, "compids": [1], "role": "gcs"}]}, "role"),
     ],
 )
 def test_invalid_configs_are_rejected_with_clear_message(data, message):
