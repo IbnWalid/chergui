@@ -44,6 +44,7 @@ convention = "pep257"
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.35",
     "pip-audit>=2.10.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",

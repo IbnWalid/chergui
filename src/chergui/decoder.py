@@ -12,6 +12,12 @@ de décoder et vérifier chacune (``MAVLink.decode``). En cas d'échec, il avanc
 d'**un seul octet** et cherche le marqueur suivant : les vraies trames cachées
 derrière une fausse amorce sont retrouvées.
 
+Principe général : des octets **invérifiables** (bloc de signature, que le CRC ne
+couvre pas et que le capteur ne peut pas contrôler sans clé ; message
+d'identifiant inconnu, dont le CRC est incalculable) ne doivent jamais avaler des
+octets **vérifiables** (une trame connue au CRC correct). Tests de propriétés :
+tests/test_decoder_properties.py.
+
 L'objet pymavlink est créé **sans fichier de sortie** : même par erreur, il ne
 pourrait rien émettre. Dialecte ``ardupilotmega`` (inclut ``common``).
 """
@@ -44,6 +50,8 @@ class FrameDecoder:
         """Prépare un analyseur pymavlink passif (sans sortie), un tampon et un compteur."""
         self._parser = mavlink.MAVLink(file=None)
         self._buffer = bytearray()
+        # Vrai pendant flush() : plus aucun octet n'arrivera, rien ne peut être attendu.
+        self._final = False
         # Nombre de fausses amorces ou trames corrompues écartées.
         self.bad_frames = 0
 
@@ -68,6 +76,7 @@ class FrameDecoder:
 
     def _extract(self, final: bool) -> list[mavlink.MAVLink_message]:
         """Extrait les messages du tampon ; en mode ``final``, rien n'est mis en attente."""
+        self._final = final
         messages = []
         pos = 0  # index de lecture : on ne recopie le tampon qu'une fois, à la fin
         while True:
@@ -132,6 +141,17 @@ class FrameDecoder:
             message = self._parser.decode(self._buffer[pos:end])
         except mavlink.MAVError:
             return "bad", None, 0
+        if has_signature(message) and not isinstance(message, mavlink.MAVLink_unknown):
+            # Le CRC ne couvre pas le bloc de signature, et sans clé on ne peut pas
+            # le vérifier. Si une trame valide commence dans ces 13 octets, c'est
+            # que la signature manquait : on garde la trame (son CRC est bon) mais
+            # on ne consomme pas la suite, sinon la trame suivante serait avalée.
+            signature_start = end - SIGNATURE_LEN
+            hidden = self._known_frame_inside(signature_start, end)
+            if hidden == "wait":
+                return "wait", None, 0
+            if hidden == "found":
+                return "ok", message, signature_start - pos
         if isinstance(message, mavlink.MAVLink_unknown):
             # Identifiant hors dialecte : pymavlink ne peut pas vérifier son CRC.
             # On ne l'accepte que si la trame suivante est elle-même valide (CRC
@@ -165,7 +185,11 @@ class FrameDecoder:
         while 0 <= pos < end:
             size = self._frame_size(pos)
             if size is None or len(self._buffer) < pos + (size or 0):
-                return "wait"
+                if not self._final:
+                    return "wait"
+                # Fin de flux : une trame intérieure incomplète ne sera jamais valide.
+                pos = self._next_magic(pos + 1)
+                continue
             if size:
                 try:
                     inner = self._parser.decode(self._buffer[pos : pos + size])

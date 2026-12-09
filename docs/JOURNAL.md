@@ -122,3 +122,23 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   la feuille de route y est parti. `dev` a été avancé jusqu'à ce commit ; remettre `main` en
   place (`git branch -f main 24e3d37`) a été refusé par le mode auto → décision laissée à Amine.
 - **À relire** : la CI n'a jamais tourné (rien n'est poussé) ; le hook pip-audit a besoin du réseau.
+
+## 2026-12-09 — Robustesse du décodeur : tests de propriétés (hypothesis)
+
+- **Fait** : `tests/test_decoder_properties.py`, 5 propriétés sur des trames générées
+  (5 types de messages, MAVLink1/2, signées ou non, sysid/compid/seq quelconques) :
+  octets quelconques sans exception, aller-retour exact d'un flux propre, résultat
+  indépendant du découpage, aucune trame perdue malgré du bruit entre trames ou une
+  trame tronquée. Profils `default` (200 exemples) et `intense` (5000, ~70 s).
+- **Défauts trouvés par hypothesis et corrigés** : (1) une trame signée privée de ses
+  13 octets de signature (non couverts par le CRC) avalait la trame suivante ; (2) en
+  fin de flux, une vraie signature contenant 0xFD faisait rejeter la trame. Principe
+  retenu (docstring de `decoder.py`) : des octets invérifiables ne doivent jamais
+  avaler des octets vérifiables. Tests de régression explicites ajoutés.
+- **Vérifié** : profil intense (25 000 exemples) vert ; débit inchangé (~130 000 msg/s).
+- **Dépendance (dev)** : `hypothesis` 6.170.35 (MPL-2.0, référence du test de propriétés
+  en Python ; seule dépendance : sortedcontainers). Alternative : fuzzing maison
+  (fait en phase 1), sans réduction automatique des contre-exemples.
+- **À relire** : une trame signée tronquée est restituée avec `signature_present: true`
+  alors que sa signature manque ; c'est un indice d'anomalie à exploiter dans une
+  règle future (non fait).

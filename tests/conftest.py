@@ -4,10 +4,18 @@ Les trames sont construites uniquement en mémoire (``pack``), pour servir de
 données d'entrée au décodeur. Rien n'est envoyé à un drone.
 """
 
+import os
 from datetime import UTC, datetime
 
 import pytest
+from hypothesis import settings
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
+
+# Profils hypothesis : « default » pour chaque exécution, « intense » pour une campagne longue
+# (HYPOTHESIS_PROFILE=intense uv run pytest tests/test_decoder_properties.py).
+settings.register_profile("default", max_examples=200)
+settings.register_profile("intense", max_examples=5000)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 
 FIXED_TIME = datetime(2026, 1, 2, 3, 4, 5, 678000, tzinfo=UTC)
 

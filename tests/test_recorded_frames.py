@@ -242,3 +242,24 @@ def _frame_sizes(data: bytes) -> list[int]:
         sizes.append(size)
         pos += size
     return sizes
+
+
+# --- Régressions trouvées par hypothesis (tests/test_decoder_properties.py) ----
+
+
+def test_signed_frame_missing_signature_does_not_swallow_next_frame():
+    """Signature absente (13 octets hors CRC) : la trame suivante doit rester visible."""
+    signed = make_heartbeat(1, signed=True)
+    truncated = signed[: -mavlink.MAVLINK_SIGNATURE_BLOCK_LEN]
+    keys, _ = _decode([truncated + make_heartbeat(2) + make_heartbeat(3)])
+    assert [k[0] for k in keys] == [1, 2, 3]
+    assert keys[0][3] is True  # le drapeau de signature reste visible : indice d'anomalie
+
+
+def test_signature_containing_magic_byte_is_kept_at_end_of_stream():
+    """Une vraie signature peut contenir 0xFD : ce n'est pas un début de trame."""
+    frame = bytearray(make_heartbeat(5, signed=True))
+    frame[-13 + 6] = 0xFD  # octet de signature (non couvert par le CRC) égal au marqueur
+    frame[-13 + 7] = 0x0A
+    keys, _ = _decode([bytes(frame)])
+    assert [k[0] for k in keys] == [5]
