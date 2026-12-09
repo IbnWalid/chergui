@@ -7,7 +7,7 @@
 - [x] Tests unitaires du capteur sur des trames enregistrées (pas besoin du labo pour les lancer)
 - [x] Documentation : démarrage rapide dans le README, ADR des choix, modèle de menaces (docs/threat-model.md)
 
-## En cours — Phase 2 : capteur v0.1
+## Fait — Phase 2 : capteur v0.1
 - [x] Corrections de la revue de la phase 1 : renommer le champ signed en signature_present (code, tests, README, ADR) ; ajouter le contrôle de la charte comme hook local dans .pre-commit-config.yaml (TM-005) ; ajouter pip-audit à pre-commit ; ajouter une CI GitHub Actions (uv sync, pytest, pre-commit) avec des actions épinglées par SHA.
 - [x] Robustesse du décodeur : tests de propriétés avec hypothesis (flux aléatoires, octets parasites, trames tronquées). Aucune exception, aucune trame valide perdue.
 - [x] Moteur de règles et format d'alerte : alerte JSON documentée dans docs/alert-format.md (rule.id, rule.level, description, sysid, compid, preuves), configuration de la flotte en YAML (liste blanche des sysid/compid autorisés).
@@ -16,6 +16,29 @@
 - [x] Règle « commande non signée » : message de commande (COMMAND_LONG, COMMAND_INT, SET_MODE, MISSION_*) sans signature présente. Le capteur observe seulement et ne bloque rien.
 - [x] Règle « saut GPS » : vitesse implicite entre deux GLOBAL_POSITION_INT au-delà d'un seuil configurable.
 - [x] Scénarios de labo pour déclencher chaque règle, uniquement par configuration SITL et outils standard du labo : 4e drone simulé avec un sysid en double, station sol hors liste blanche, commande MAVProxy vers un drone simulé, paramètres de glitch GPS d'ArduPilot (SIM_GPS*). Aucun outil d'attaque.
-- [ ] Wazuh en Docker single-node dans lab/, décodeur et règles Chergui dans wazuh/, alertes visibles dans le tableau de bord. Documente le réglage vm.max_map_count pour WSL2.
-  - En attente d'Amine : lancer `./lab/wazuh/up.sh` (il génère les mots de passe, que Claude n'a pas le droit de créer), puis `./lab/wazuh/check.sh` et le tableau de bord. Le reste est fait et vérifié (voir JOURNAL).
+- [x] Wazuh en Docker single-node dans lab/, décodeur et règles Chergui dans wazuh/, alertes visibles dans le tableau de bord. Documente le réglage vm.max_map_count pour WSL2.
+  - Validé par Amine en conditions réelles : 10 alertes reçues dans Wazuh (100201 : 1, 100202 : 1, 100203 : 6, 100204 : 2).
 - [x] Démo : ./lab/demo.sh lance les 4 scénarios l'un après l'autre et affiche les alertes, avec une section « Démo » dans le README.
+
+## En cours — Phase 3 : vue flotte, posture, tableau de bord (v0.5)
+
+### A. Finitions de la v0.1
+- [ ] Réduire le bruit de CHG-003 : commandes classées par criticité (lecture, contrôle, critique) ; signature attendue ou non par drone dans la flotte ; nouvelle règle CHG-005 « liaison sans signature » (une alerte de posture par liaison, au plus une fois par heure) ; CHG-003 réservée aux commandes de contrôle et critiques, plus grave si la signature était attendue. Le scénario 3 (DO_SET_MODE) reste détecté ; GET_HOME_POSITION ne produit plus d'alerte de niveau ≥ 8. ADR.
+- [ ] Durcir le conteneur du capteur : cap_drop ALL + NET_RAW seule, no-new-privileges, lecture seule (tmpfs si besoin), limites mémoire/CPU, utilisateur non root avec capacité de fichier si possible. Démo toujours verte. Mise à jour de TM-009 et de l'ADR-0005.
+- [ ] Dédoublonnage et rejeu : compter les copies écartées par --dedup-window, distinguer copies attendues du routeur et répétitions anormales ; pour les trames signées, horodatage de signature (48 bits) croissant par couple link_id/sysid. Règle CHG-006 « rejeu probable » ; angle mort documenté dans le modèle de menaces.
+
+### B. Vue flotte
+- [ ] Cohérence interne d'un drone (CHG-007) : GPS_RAW_INT, GLOBAL_POSITION_INT, VFR_HUD et altitude baro ; divergence durable au-delà de seuils configurables, justifiés dans une ADR.
+- [ ] Consensus de flotte (CHG-008) : anomalie GPS simultanée de même direction et ampleur sur plusieurs drones, ou chute simultanée des satellites / de la précision (HDOP) → alerte de flotte « brouillage ou leurrage GNSS probable dans la zone » (drones concernés, zone) ; un seul drone qui dévie = anomalie individuelle.
+- [ ] Scénarios de labo pour CHG-006, CHG-007 et CHG-008, uniquement par paramètres SITL (glitch GPS sur un drone puis sur les 3, SIM_GPS* satellites ou bruit) et outils standards du labo. Rejeu testé sur des trames enregistrées dans les tests unitaires, jamais par réémission sur le réseau du labo. Ajout à ./lab/demo.sh.
+
+### C. Audit de posture
+- [ ] Commande `chergui audit` : observation pendant N secondes (direct ou fichier), rapport par liaison (sysid/compid) : proportion MAVLink 1/2, proportion signée, link_id observés, commandes non signées par criticité, âge de la clé si une date de rotation est déclarée (le capteur n'a pas la clé, il le dit). Sorties JSON et Markdown, note de posture par liaison et recommandations.
+
+### D. Tableau de bord web (lecture seule)
+- [ ] Tableau de bord local (FastAPI ou équivalent léger, ADR, supply-chain-guard) : écoute sur 127.0.0.1 seulement, aucune route qui écrit ou émet vers un drone ; carte des drones (bibliothèque embarquée, sans CDN), posture par liaison, dernières alertes, indicateur de flotte ; CSP stricte, X-Content-Type-Options, frame-ancestors none. Tests. Mode d'emploi dans le README.
+
+### E. Version 0.5
+- [ ] Documentation : README (tableau CHG-001 à CHG-008, nouvelle démo, emplacements pour captures/GIF), docs/alert-format.md, modèle de menaces, règles et décodeur Wazuh pour les nouvelles règles.
+- [ ] Préparer la version : CHANGELOG.md (Keep a Changelog), 0.5.0 dans pyproject.toml, tag git local v0.5.0 sur dev. Ne pousser ni le tag ni les branches.
+- [ ] Brouillon d'article de blog docs/blog/2026-12-chergui-v0.5.md (~1 200 mots) : problème, approche passive, architecture, 8 règles, démo, limites, suite. Ton factuel, aucun détail utile pour attaquer un vrai drone.

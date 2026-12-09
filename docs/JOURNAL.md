@@ -263,3 +263,9 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   orphelins) ; `lab/down.sh` arrête tous les profils (`--profile '*'`).
 - **À relire** : la partie Wazuh de la démo n'a pas pu être exécutée (Wazuh non lancé, voir
   tâche 9).
+
+## 2026-12-09 — Validation de la phase 2 et ouverture de la phase 3
+
+- Tâche 9 validée par Amine : démo 4/4, ligne de base à 0, 10 alertes dans Wazuh
+  (100201 : 1, 100202 : 1, 100203 : 6, 100204 : 2). Le bruit de CHG-003 (6 alertes, dont des
+  GET_HOME_POSITION) motive la première tâche de la phase 3.
