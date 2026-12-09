@@ -1,43 +1,190 @@
 """Décodage des trames MAVLink et conversion en enregistrements JSON.
 
-Le décodeur s'appuie sur l'analyseur de pymavlink (dialecte ``ardupilotmega``,
-qui inclut ``common`` : il couvre ArduPilot et l'essentiel de PX4). L'objet
-pymavlink est créé **sans fichier de sortie** : même par erreur, il ne pourrait
-rien émettre.
+Découpage des trames fait ici, décodage confié à pymavlink
+-----------------------------------------------------------
+L'analyseur incrémental de pymavlink a un défaut gênant pour un capteur de
+sécurité : un seul octet parasite égal à un marqueur de début (0xFE ou 0xFD)
+lui fait lire une fausse longueur et avaler jusqu'à ~280 octets de trafic réel,
+sans retour en arrière après l'échec du CRC. Le capteur serait aveuglé à bas coût.
+
+Le capteur découpe donc lui-même les trames candidates et demande à pymavlink
+de décoder et vérifier chacune (``MAVLink.decode``). En cas d'échec, il avance
+d'**un seul octet** et cherche le marqueur suivant : les vraies trames cachées
+derrière une fausse amorce sont retrouvées.
+
+L'objet pymavlink est créé **sans fichier de sortie** : même par erreur, il ne
+pourrait rien émettre. Dialecte ``ardupilotmega`` (inclut ``common``).
 """
 
+import re
 from datetime import datetime
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
+MAGIC_V1 = mavlink.PROTOCOL_MARKER_V1  # 0xFE
+MAGIC_V2 = mavlink.PROTOCOL_MARKER_V2  # 0xFD
+MAGICS = (MAGIC_V1, MAGIC_V2)
+# Un seul parcours pour trouver l'un ou l'autre marqueur (deux « find » successifs
+# reparcourraient la fin du tampon à chaque octet parasite).
+MAGIC_PATTERN = re.compile(rb"[\xfd\xfe]")
+HEADER_V1 = 6
+HEADER_V2 = 10
+CRC_LEN = 2
+SIGNATURE_LEN = mavlink.MAVLINK_SIGNATURE_BLOCK_LEN  # 13
 # Bit 0 des « incompat_flags » de l'en-tête MAVLink2 : la trame porte un bloc de signature.
 SIGNED_FLAG = mavlink.MAVLINK_IFLAG_SIGNED
+# Nombre maximal de messages inconnus consécutifs validés l'un par l'autre.
+MAX_UNKNOWN_CHAIN = 8
 
 
 class FrameDecoder:
-    """Découpe un flux d'octets en messages MAVLink, en tolérant les octets parasites."""
+    """Découpe un flux d'octets en messages MAVLink, avec resynchronisation octet par octet."""
 
     def __init__(self) -> None:
-        """Prépare un analyseur pymavlink passif (sans sortie) et ses compteurs."""
+        """Prépare un analyseur pymavlink passif (sans sortie), un tampon et un compteur."""
         self._parser = mavlink.MAVLink(file=None)
-        # Mode robuste : un octet invalide est sauté au lieu de lever une exception.
-        self._parser.robust_parsing = True
+        self._buffer = bytearray()
+        # Nombre de fausses amorces ou trames corrompues écartées.
         self.bad_frames = 0
 
     def feed(self, data: bytes) -> list[mavlink.MAVLink_message]:
-        """Ajoute des octets reçus et renvoie les messages complets décodés.
+        """Ajoute des octets reçus et renvoie les messages complets et valides.
 
-        Les fragments invalides (CRC faux, octets hors trame) ne sont pas
-        renvoyés : ils sont seulement comptés dans ``bad_frames``.
+        Une trame incomplète reste dans le tampon jusqu'au prochain appel.
+        Les octets hors trame sont ignorés ; chaque candidat invalide (CRC faux,
+        en-tête impossible) est compté dans ``bad_frames``.
         """
-        messages = self._parser.parse_buffer(data) or []
-        valid = []
-        for message in messages:
-            if message.get_type() == "BAD_DATA":
-                self.bad_frames += 1
+        self._buffer.extend(data)
+        return self._extract(final=False)
+
+    def flush(self) -> list[mavlink.MAVLink_message]:
+        """Termine le flux : décode ce qui reste, sans plus attendre d'octets.
+
+        À appeler quand la source est finie (fin de fichier, connexion fermée).
+        Une fausse amorce qui annonçait une longueur dépassant la fin du flux
+        est alors écartée, et les vraies trames qu'elle recouvrait sont retrouvées.
+        """
+        return self._extract(final=True)
+
+    def _extract(self, final: bool) -> list[mavlink.MAVLink_message]:
+        """Extrait les messages du tampon ; en mode ``final``, rien n'est mis en attente."""
+        messages = []
+        pos = 0  # index de lecture : on ne recopie le tampon qu'une fois, à la fin
+        while True:
+            pos = self._next_magic(pos)
+            if pos < 0:
+                pos = len(self._buffer)
+                break
+            status, message, size = self._try_frame(pos)
+            if status == "wait" and final:
+                status = "bad"
+            if status == "wait":
+                break
+            if status == "ok":
+                messages.append(message)
+                pos += size
             else:
-                valid.append(message)
-        return valid
+                self.bad_frames += 1
+                pos += 1  # resynchronisation : on avance d'un seul octet
+        del self._buffer[:pos]
+        return messages
+
+    def _next_magic(self, pos: int) -> int:
+        """Renvoie la position du prochain marqueur de début à partir de ``pos``, ou -1."""
+        match = MAGIC_PATTERN.search(self._buffer, pos)
+        return match.start() if match else -1
+
+    def _frame_size(self, pos: int) -> int | None:
+        """Calcule la taille de la trame candidate qui commence à ``pos``.
+
+        Renvoie ``None`` si l'en-tête n'est pas encore complet, ``0`` si
+        l'en-tête est impossible (drapeaux d'incompatibilité inconnus).
+        """
+        buffer = self._buffer
+        available = len(buffer) - pos
+        if buffer[pos] == MAGIC_V1:
+            if available < HEADER_V1:
+                return None
+            return HEADER_V1 + buffer[pos + 1] + CRC_LEN
+        if available < HEADER_V2:
+            return None
+        incompat = buffer[pos + 2]
+        if incompat & ~SIGNED_FLAG:
+            return 0
+        signature = SIGNATURE_LEN if incompat & SIGNED_FLAG else 0
+        return HEADER_V2 + buffer[pos + 1] + CRC_LEN + signature
+
+    def _try_frame(
+        self, pos: int, depth: int = 0
+    ) -> tuple[str, mavlink.MAVLink_message | None, int]:
+        """Essaie de décoder la trame qui commence à ``pos`` dans le tampon.
+
+        Renvoie ``("ok", message, taille)``, ``("wait", None, 0)`` s'il manque
+        des octets, ou ``("bad", None, 0)`` si la trame est invalide.
+        """
+        size = self._frame_size(pos)
+        end = pos + (size or 0)
+        if size is None or len(self._buffer) < end:
+            return "wait", None, 0
+        if size == 0:
+            return "bad", None, 0
+        try:
+            message = self._parser.decode(self._buffer[pos:end])
+        except mavlink.MAVError:
+            return "bad", None, 0
+        if isinstance(message, mavlink.MAVLink_unknown):
+            # Identifiant hors dialecte : pymavlink ne peut pas vérifier son CRC.
+            # On ne l'accepte que si la trame suivante est elle-même valide (CRC
+            # vérifié, ou inconnue validée de la même façon, profondeur bornée).
+            # Sinon, une fausse amorce suivie d'octets quelconques avalerait le flux.
+            if depth >= MAX_UNKNOWN_CHAIN:
+                return "bad", None, 0
+            if len(self._buffer) == end:
+                return "wait", None, 0
+            if self._buffer[end] not in MAGICS:
+                return "bad", None, 0
+            hidden = self._known_frame_inside(pos + 1, end)
+            if hidden != "none":
+                return ("wait" if hidden == "wait" else "bad"), None, 0
+            next_status, _next, _size = self._try_frame(end, depth + 1)
+            if next_status != "ok":
+                return next_status, None, 0
+            # pymavlink ne remplit pas l'en-tête des messages inconnus : on le lit
+            # dans les octets, sinon sysid et compid vaudraient 0.
+            message._header = _read_header(self._buffer, pos)
+        return "ok", message, size
+
+    def _known_frame_inside(self, start: int, end: int) -> str:
+        """Cherche une trame connue et valide qui commencerait entre ``start`` et ``end``.
+
+        Si une telle trame existe, le candidat inconnu qui la recouvre est une
+        fausse amorce. Renvoie ``"found"``, ``"wait"`` (trame intérieure encore
+        incomplète) ou ``"none"``.
+        """
+        pos = self._next_magic(start)
+        while 0 <= pos < end:
+            size = self._frame_size(pos)
+            if size is None or len(self._buffer) < pos + (size or 0):
+                return "wait"
+            if size:
+                try:
+                    inner = self._parser.decode(self._buffer[pos : pos + size])
+                except mavlink.MAVError:
+                    inner = None
+                if inner is not None and not isinstance(inner, mavlink.MAVLink_unknown):
+                    return "found"
+            pos = self._next_magic(pos + 1)
+        return "none"
+
+
+def _read_header(buffer: bytearray, pos: int) -> mavlink.MAVLink_header:
+    """Lit l'en-tête MAVLink (v1 ou v2) de la trame qui commence à ``pos``."""
+    if buffer[pos] == MAGIC_V1:
+        length, seq, sysid, compid, msgid = buffer[pos + 1 : pos + 6]
+        return mavlink.MAVLink_header(msgid, 0, 0, length, seq, sysid, compid)
+    length, incompat, compat, seq, sysid, compid = buffer[pos + 1 : pos + 7]
+    msgid = int.from_bytes(buffer[pos + 7 : pos + 10], "little")
+    return mavlink.MAVLink_header(msgid, incompat, compat, length, seq, sysid, compid)
 
 
 def is_signed(message: mavlink.MAVLink_message) -> bool:

@@ -59,3 +59,27 @@ leurs raisons, les dépendances ajoutées, les points à relire.
 - **À relire** : `fastcrc` est un petit projet à un seul mainteneur (dépendance de
   pymavlink, non choisie) ; en rejeu de fichier, tous les messages d'un bloc de 64 Ko
   ont le même horodatage (heure de lecture, pas heure d'origine).
+
+## 2026-12-09 — Tests unitaires sur trames enregistrées
+
+- **Fait** : `tests/data/sitl_3drones_10s.bin` (10 s du labo, provenance dans
+  `tests/data/README.md`) et `tests/test_recorded_frames.py` : propriétés (3 drones,
+  ~1 HEARTBEAT/s, aucune trame invalide), indépendance au découpage du flux,
+  recoupement avec le décodeur maison de `lab/check_heartbeats.py`, cas limites
+  (MAVLink1, signée, inconnue, tronquée, CRC faux). 48 tests, < 0,5 s, sans labo.
+- **Défaut trouvé et corrigé** : un seul octet parasite 0xFE/0xFD faisait avaler à
+  l'analyseur de pymavlink jusqu'à ~280 octets (13 trames perdues dans l'essai) :
+  angle mort exploitable pour un IDS. Le capteur découpe maintenant les trames
+  lui-même, confie à pymavlink le décodage et le CRC de chaque candidat, et avance
+  d'un octet en cas d'échec. Messages d'identifiant inconnu (CRC invérifiable) :
+  acceptés seulement si aucune trame connue valide ne commence à l'intérieur ET si
+  la trame suivante est valide. `flush()` en fin de flux. Également corrigé : sysid/compid
+  à 0 sur les messages inconnus (pymavlink ne remplit pas leur en-tête).
+- **Vérifié** : 200 graines × ~250 insertions d'octets parasites dans l'enregistrement
+  réel → 0 trame perdue ; 64 Ko d'octets parasites traités en 0,09 s (pas de coût
+  quadratique) ; ~128 000 messages/s.
+- **Choix** : règle ruff D401 désactivée (grammaire anglaise, docstrings en français) ;
+  S311 toléré dans les tests (aléatoire non cryptographique pour générer du bruit).
+- **À relire** : `src/chergui/decoder.py` en priorité (logique de resynchronisation) ;
+  un message inconnu en toute fin de flux, ou suivi d'octets parasites, est écarté
+  (compromis assumé : mieux vaut perdre un message exotique que se laisser aveugler).

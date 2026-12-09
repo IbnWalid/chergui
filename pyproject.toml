@@ -32,10 +32,12 @@ extend-exclude = [".claude"]
 # E/F : erreurs de base, I : tri des imports, B : bugs fréquents,
 # UP : syntaxe Python moderne, S : règles de sécurité (bandit), D : docstrings
 select = ["E", "F", "I", "B", "UP", "S", "D"]
+# D401 (« mode impératif ») repose sur la grammaire anglaise : inadapté aux docstrings en français
+ignore = ["D401"]
 
 [tool.ruff.lint.per-file-ignores]
 # Dans les tests, assert est normal et les docstrings détaillées superflues
-"tests/**" = ["S101", "D"]
+"tests/**" = ["S101", "S311", "D"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"

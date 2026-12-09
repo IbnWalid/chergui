@@ -39,10 +39,17 @@ def run(
     if stats is None:
         stats = SensorStats()
     for chunk in chunks:
-        received_at = clock()
-        for message in decoder.feed(chunk):
-            out.write(json.dumps(to_record(message, received_at)) + "\n")
-            stats.messages += 1
-        out.flush()
+        _write(decoder.feed(chunk), clock(), out, stats)
         stats.bad_frames = decoder.bad_frames
+    # Source terminée (fin de fichier, connexion fermée) : on vide le décodeur.
+    _write(decoder.flush(), clock(), out, stats)
+    stats.bad_frames = decoder.bad_frames
     return stats
+
+
+def _write(messages: list, received_at: datetime, out: TextIO, stats: SensorStats) -> None:
+    """Écrit une ligne JSON par message, puis vide la sortie."""
+    for message in messages:
+        out.write(json.dumps(to_record(message, received_at)) + "\n")
+        stats.messages += 1
+    out.flush()
