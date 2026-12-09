@@ -4,8 +4,11 @@ Garanties, chacune testée (``tests/test_dashboard.py``) :
 
 - écoute sur une adresse de boucle locale (127.0.0.1, ::1) : toute autre adresse
   est refusée avant l'ouverture de la socket ;
-- en-tête ``Host`` vérifié : une page tierce qui ferait pointer un nom de domaine
-  vers 127.0.0.1 (« DNS rebinding ») n'obtient rien ;
+- en-tête ``Host`` vérifié : un seul, et exactement ``127.0.0.1:PORT`` ou
+  ``localhost:PORT`` (``[::1]:PORT`` si l'écoute est en IPv6). Une page tierce qui
+  ferait pointer un nom de domaine vers 127.0.0.1 (« DNS rebinding ») reçoit 421 ;
+- ``http.server`` n'est pas prévu pour la production (pas de limite de débit, pas
+  de TLS, pas d'authentification) : c'est pourquoi l'usage est strictement local ;
 - uniquement ``GET`` et ``HEAD`` ; toute autre méthode reçoit 405. Aucune route
   n'écrit quoi que ce soit, ni n'émet vers un drone ;
 - liste fermée de fichiers servis (pas de chemin construit depuis l'URL) ;
@@ -97,12 +100,18 @@ class DashboardServer(ThreadingHTTPServer):
         self.clock = clock
         self.quiet = quiet
         super().__init__((host, port), DashboardHandler)
-        self.allowed_hosts = _allowed_hosts(self.server_address[1])
+        self.allowed_hosts = allowed_hosts(self.server_address[0], self.server_address[1])
 
 
-def _allowed_hosts(port: int) -> frozenset[str]:
-    names = ("127.0.0.1", "localhost", "[::1]")
-    return frozenset(f"{name}:{port}" for name in names) | frozenset(names)
+def allowed_hosts(listen_host: str, port: int) -> frozenset[str]:
+    """Valeurs exactes de l'en-tête ``Host`` acceptées (protection contre le DNS rebinding).
+
+    Le port est obligatoire et doit être celui de l'écoute ; la comparaison est
+    exacte (pas de majuscules, pas de point final, pas de nom sans port) : un
+    navigateur légitime envoie toujours ``hôte:port`` tel qu'il a été tapé.
+    """
+    names = ["localhost", "[::1]" if ":" in listen_host else "127.0.0.1"]
+    return frozenset(f"{name}:{port}" for name in names)
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -143,7 +152,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             super().log_message(format, *args)
 
     def _serve(self, include_body: bool) -> None:
-        if self.headers.get("Host", "") not in self.server.allowed_hosts:
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1 or hosts[0] not in self.server.allowed_hosts:
             self._respond(421, b"hote refuse\n", "text/plain; charset=utf-8", include_body)
             return
         path = self.path.split("?", 1)[0]

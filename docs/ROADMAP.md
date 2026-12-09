@@ -20,7 +20,7 @@
   - Validé par Amine en conditions réelles : 10 alertes reçues dans Wazuh (100201 : 1, 100202 : 1, 100203 : 6, 100204 : 2).
 - [x] Démo : ./lab/demo.sh lance les 4 scénarios l'un après l'autre et affiche les alertes, avec une section « Démo » dans le README.
 
-## En cours — Phase 3 : vue flotte, posture, tableau de bord (v0.5)
+## Fait — Phase 3 : vue flotte, posture, tableau de bord (v0.5)
 
 ### A. Finitions de la v0.1
 - [x] Réduire le bruit de CHG-003 : commandes classées par criticité (lecture, contrôle, critique) ; signature attendue ou non par drone dans la flotte ; nouvelle règle CHG-005 « liaison sans signature » (une alerte de posture par liaison, au plus une fois par heure) ; CHG-003 réservée aux commandes de contrôle et critiques, plus grave si la signature était attendue. Le scénario 3 (DO_SET_MODE) reste détecté ; GET_HOME_POSITION ne produit plus d'alerte de niveau ≥ 8. ADR.
@@ -42,3 +42,18 @@
 - [x] Documentation : README (tableau CHG-001 à CHG-008, nouvelle démo, emplacements pour captures/GIF), docs/alert-format.md, modèle de menaces, règles et décodeur Wazuh pour les nouvelles règles.
 - [x] Préparer la version : CHANGELOG.md (Keep a Changelog), 0.5.0 dans pyproject.toml, tag git local v0.5.0 sur dev. Ne pousser ni le tag ni les branches.
 - [x] Brouillon d'article de blog docs/blog/2026-12-chergui-v0.5.md (~1 200 mots) : problème, approche passive, architecture, 8 règles, démo, limites, suite. Ton factuel, aucun détail utile pour attaquer un vrai drone.
+
+## En cours — v0.5.1 : finitions
+
+- [x] Tableau de bord : refuser toute requête dont l'en-tête Host n'est pas 127.0.0.1:PORT ou localhost:PORT (protection contre le DNS rebinding), avec des tests. Mise à jour de TM-012 et de l'ADR-0010 (http.server n'est pas prévu pour la production, d'où l'usage strictement local).
+- [ ] Volume d'alertes : mesurer la répartition des alertes par règle pendant la démo ; si une règle dépasse 20 alertes pour un même scénario, corriger l'agrégation. Objectif : moins de 40 alertes pour la démo complète. Résultat documenté.
+- [ ] CHG-007 en analyse de fichier : durées mesurées à partir des horodatages des messages (time_boot_ms) plutôt que de l'horloge, pour que la règle fonctionne aussi hors ligne. Tests.
+- [ ] Version écrite à un seul endroit, via importlib.metadata.
+- [ ] Exception pour .env.example dans les règles deny et dans le hook protect-files, puis création du fichier s'il est utile.
+- [ ] Article de blog : chaque affirmation factuelle sur MAVLink et la signature renvoie à une source (documentation MAVLink, publications), sinon elle est reformulée comme une observation du labo.
+- [ ] Si la CI GitHub a échoué : corriger.
+- [ ] lab/wazuh/check.sh --since <horodatage> : ne compter que les alertes postérieures à un instant donné ; demo.sh note l'heure de départ et affiche à la fin le nombre d'alertes de cette démo uniquement, par règle.
+- [ ] CHG-008 : au scénario 7, les 3 drones sont décalés mais l'alerte n'en cite que 2 ; au scénario 8, le drone 2 manque. Fenêtre de consensus corrigée pour regrouper tous les drones touchés, avec un test qui l'exige.
+- [ ] La démo annonce que les PARAM_SET non signés du banc de test déclenchent CHG-003 (comportement attendu) et les compte à part dans le bilan.
+- [ ] Expliquer le compteur CHG-005 « 54 alertes depuis le démarrage » à la ligne de base ; vérifier que la limite d'une alerte par heure et par liaison tient vraiment.
+- [ ] check.sh --since : la démo n'affiche que ses propres alertes.

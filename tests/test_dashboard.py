@@ -14,7 +14,13 @@ from conftest import FIXED_TIME
 from chergui.alerts import Alert
 from chergui.cli import main
 from chergui.config import load_config
-from chergui.dashboard.server import CSP, DashboardServer, NotLoopbackError, parse_listen
+from chergui.dashboard.server import (
+    CSP,
+    DashboardServer,
+    NotLoopbackError,
+    allowed_hosts,
+    parse_listen,
+)
 from chergui.dashboard.state import DashboardState
 from chergui.decoder import FrameDecoder
 
@@ -48,10 +54,11 @@ def server():
 
 
 def request(srv, method, path, host=None):
+    """Envoie une requête ; ``host`` (chaîne ou liste) remplace l'en-tête Host automatique."""
     connection = http.client.HTTPConnection(*srv.server_address[:2], timeout=5)
     connection.putrequest(method, path, skip_host=host is not None)
-    if host is not None:
-        connection.putheader("Host", host)
+    for value in [host] if isinstance(host, str) else host or []:
+        connection.putheader("Host", value)
     connection.endheaders()
     response = connection.getresponse()
     body = response.read()
@@ -144,11 +151,47 @@ def test_only_listed_files_are_served(server, path):
     assert response.getheader("Content-Security-Policy") == CSP
 
 
-@pytest.mark.parametrize("host", ["attaquant.example", "attaquant.example:8765", ""])
+@pytest.mark.parametrize(
+    "host",
+    [
+        "attaquant.example",
+        "attaquant.example:{port}",
+        "",
+        "localhost",  # port obligatoire
+        "127.0.0.1",
+        "localhost:1",  # autre port
+        "127.0.0.1:{port}0",
+        "LOCALHOST:{port}",  # comparaison exacte
+        "localhost.:{port}",
+        "[::1]:{port}",  # écoute en IPv4 : pas de nom IPv6
+        "127.0.0.2:{port}",
+        "localhost:{port}@attaquant.example",
+        "attaquant.example#localhost:{port}",
+    ],
+)
 def test_foreign_host_header_is_refused(server, host):
-    """Protection contre le « DNS rebinding » : seul un Host local est servi."""
-    response, _ = request(server, "GET", "/api/state", host=host)
+    """Protection contre le « DNS rebinding » : seul ``127.0.0.1:PORT`` ou ``localhost:PORT``."""
+    port = server.server_address[1]
+    response, body = request(server, "GET", "/api/state", host=host.format(port=port))
     assert response.status == 421
+    assert b"drone" not in body
+    assert response.getheader("Content-Security-Policy") == CSP
+
+
+def test_missing_or_duplicated_host_header_is_refused(server):
+    port = server.server_address[1]
+    assert request(server, "GET", "/api/state", host=[])[0].status == 421
+    doubled = [f"localhost:{port}", "attaquant.example"]
+    assert request(server, "GET", "/api/state", host=doubled)[0].status == 421
+
+
+def test_head_with_foreign_host_is_refused(server):
+    assert request(server, "HEAD", "/", host="attaquant.example")[0].status == 421
+
+
+def test_allowed_hosts_follow_listen_family():
+    assert allowed_hosts("127.0.0.1", 8765) == {"127.0.0.1:8765", "localhost:8765"}
+    assert allowed_hosts("::1", 8765) == {"[::1]:8765", "localhost:8765"}
 
 
 def test_local_host_names_are_accepted(server):

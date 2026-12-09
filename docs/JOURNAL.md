@@ -463,3 +463,14 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   drone ; les anomalies sont décrites par leur effet observable, et le simulateur est
   nommé comme seule source. Chiffres repris des mesures du journal.
 - **À relire** : ton et longueur ; emplacements des visuels (capture, GIF) à remplir.
+
+## 2026-12-09 — v0.5.1 : en-tête Host du tableau de bord
+
+- **Fait** : l'en-tête `Host` doit être unique et valoir **exactement** `127.0.0.1:PORT`
+  ou `localhost:PORT` (`[::1]:PORT` si l'écoute est en IPv6) ; sinon 421. Avant, les
+  noms sans port et `[::1]` étaient acceptés partout. 16 cas de refus testés (autre port,
+  sans port, majuscules, point final, `@`, `#`, en-tête absent ou doublé, HEAD).
+- **Choix** : comparaison exacte, sans normalisation : rien à interpréter, donc rien à
+  contourner. ADR-0010 : `http.server` n'est pas prévu pour la production (doc Python),
+  la boucle locale est une condition de sécurité de ce choix ; TM-012 mis à jour.
+- **À relire** : un tunnel SSH doit garder le même port des deux côtés (noté dans l'ADR).

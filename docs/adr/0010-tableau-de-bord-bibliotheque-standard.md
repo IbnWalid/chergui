@@ -34,7 +34,7 @@ dessinée en SVG par `app.js` (≈ 60 lignes), avec grille et barre d'échelle.
   `.pth` du Python système d'Ubuntu (`python3-setuptools`, `python3-zope.interface`),
   faux positifs vérifiés par `dpkg --verify` ; rien dans le venv du projet.
 - Garanties, chacune testée : boucle locale seule (refus avant ouverture de la socket) ;
-  `Host` vérifié contre le *DNS rebinding* (421) ; GET et HEAD seuls (405 sinon) ;
+  `Host` vérifié contre le *DNS rebinding* (421 ; détail ci-dessous) ; GET et HEAD seuls (405 sinon) ;
   liste fermée de fichiers ; en-têtes de sécurité sur toutes les réponses, erreurs
   comprises ; en-tête `Server` sans version.
 - Page : aucun script ni style en ligne (CSP `script-src 'self'` sans `unsafe-inline`),
@@ -46,6 +46,36 @@ dessinée en SVG par `app.js` (≈ 60 lignes), avec grille et barre d'échelle.
   est déclarée comme **exception nommée** dans `tests/test_charte.py` (fichier
   `server.py`, cible `self.wfile`), et un test vérifie que `server.py` n'importe ni les
   sources ni pymavlink.
+
+### Pourquoi l'usage reste strictement local
+
+La documentation de Python le dit elle-même : `http.server` « n'est pas recommandé
+pour la production » et n'implémente que des contrôles de sécurité de base
+([docs.python.org, http.server](https://docs.python.org/3/library/http.server.html)).
+Pas de TLS, pas d'authentification, pas de limite de débit ni de taille d'en-têtes
+fine, un fil d'exécution par connexion. Ce n'est acceptable que parce que le serveur
+n'est joignable que depuis la machine elle-même : la boucle locale est une **condition
+de sécurité** de ce choix, pas une simple valeur par défaut. Elle est donc imposée par
+le code (refus avant l'ouverture de la socket), pas par la documentation.
+
+### En-tête `Host` (v0.5.1)
+
+Le *DNS rebinding* contourne la boucle locale : une page tierce fait pointer son nom de
+domaine vers 127.0.0.1, puis lit les réponses comme si elles venaient de son origine.
+Le navigateur envoie alors `Host: nom-de-la-page-tierce:PORT`. Règle appliquée :
+
+- exactement **un** en-tête `Host` ;
+- valeur **exactement** égale à `127.0.0.1:PORT` ou `localhost:PORT` (PORT = port
+  d'écoute réel) ; `[::1]:PORT` remplace `127.0.0.1:PORT` si l'écoute est en IPv6 ;
+- sinon 421, avec les mêmes en-têtes de sécurité, et sans aucune donnée.
+
+Comparaison exacte plutôt que normalisée : un navigateur légitime envoie toujours
+`hôte:port` tel qu'il a été tapé ; refuser `localhost` sans port, `LOCALHOST:PORT`,
+`localhost.:PORT` ou un autre port ne gêne personne et retire toute ambiguïté.
+Conséquence pratique : un tunnel SSH doit garder **le même port** des deux côtés
+(`ssh -L 8765:127.0.0.1:8765`) ; avec `-L 9000:…:8765`, le navigateur enverrait
+`localhost:9000` et recevrait 421. Il suffit alors de lancer le tableau de bord avec
+`--listen 127.0.0.1:9000`.
 
 ## Conséquences
 
