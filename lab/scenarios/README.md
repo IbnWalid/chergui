@@ -10,11 +10,15 @@ au préalable : `./lab/up.sh`.
 | `02-station-sol-inconnue.sh` | CHG-001 | connecte MAVProxy au routeur avec `--source-system=200` (hors `lab/fleet.yaml`) |
 | `03-commande-non-signee.sh` | CHG-003 | la station sol officielle (255) envoie `mode GUIDED` au drone 1, sans signature |
 | `04-glitch-gps.sh` | CHG-004 | règle `SIM_GPS1_GLTCH_X = 0.01` (≈ 1,1 km) sur le **simulateur** du drone 1, puis le remet à 0 |
+| `05-rejeu-enregistre.sh` | CHG-006 | **hors ligne** : le capteur analyse `tests/data/signed_replay.bin` (trames signées dont une partie est rejouée), dans un conteneur sans réseau. Rien n'est réémis |
+| `06-incoherence-drone.sh` | CHG-007 (et pas CHG-008) | `SIM_GPS1_ALT_OFS = 60` sur le drone 2 seul : altitude GPS contre baromètre ; anomalie individuelle |
+| `07-leurrage-flotte.sh` | CHG-008 (`spoofing`) | `SIM_GPS1_GLTCH_X = 0.01` sur les 3 drones en même temps : même décalage, même direction |
+| `08-brouillage-flotte.sh` | CHG-008 (`jamming`) | `SIM_GPS1_NUMSATS = 4` sur les 3 drones en même temps (au lieu de 10) |
 
 ## Pourquoi c'est conforme à la charte
 
-- Seules des **configurations du simulateur** (SYSID d'un SITL, paramètre
-  `SIM_GPS1_GLTCH_X` qui n'existe que dans SITL) et la **station sol standard**
+- Seules des **configurations du simulateur** (SYSID d'un SITL, paramètres
+  `SIM_GPS1_*` qui n'existent que dans SITL) et la **station sol standard**
   d'ArduPilot (MAVProxy) sont utilisées. Aucun outil d'injection, d'usurpation
   ou de brouillage n'est écrit ni installé.
 - Les cibles sont les drones simulés du réseau Docker `internal` du labo ;
@@ -37,3 +41,11 @@ au préalable : `./lab/up.sh`.
   liste (`param set` refuse un paramètre inconnu de MAVProxy). Le script remet
   d'abord le glitch à 0 pour partir d'un état connu.
 - Les alertes sont lues dans `/var/log/chergui/alerts.json` du conteneur capteur.
+- Le **rejeu** (scénario 5) ne passe jamais par le réseau du labo : il se teste sur
+  un enregistrement, comme dans les tests unitaires (`tests/test_rule_replay.py`).
+- Scénarios 7 et 8 : une instance MAVProxy par drone, chacune avec son composant
+  (191 à 193, déclarés dans `lab/fleet.yaml`). Sous une même identité 255/230, les
+  trois instances formeraient un identifiant dupliqué, que le capteur signalerait
+  (CHG-002, CHG-006) : constaté au premier essai.
+- Les scénarios de position (4, 6, 7) déclenchent aussi les règles voisines : un
+  glitch est à la fois un saut (CHG-004) et une incohérence durable (CHG-007).

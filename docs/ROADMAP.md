@@ -30,7 +30,7 @@
 ### B. Vue flotte
 - [x] Cohérence interne d'un drone (CHG-007) : GPS_RAW_INT, GLOBAL_POSITION_INT, VFR_HUD et altitude baro ; divergence durable au-delà de seuils configurables, justifiés dans une ADR.
 - [x] Consensus de flotte (CHG-008) : anomalie GPS simultanée de même direction et ampleur sur plusieurs drones, ou chute simultanée des satellites / de la précision (HDOP) → alerte de flotte « brouillage ou leurrage GNSS probable dans la zone » (drones concernés, zone) ; un seul drone qui dévie = anomalie individuelle.
-- [ ] Scénarios de labo pour CHG-006, CHG-007 et CHG-008, uniquement par paramètres SITL (glitch GPS sur un drone puis sur les 3, SIM_GPS* satellites ou bruit) et outils standards du labo. Rejeu testé sur des trames enregistrées dans les tests unitaires, jamais par réémission sur le réseau du labo. Ajout à ./lab/demo.sh.
+- [x] Scénarios de labo pour CHG-006, CHG-007 et CHG-008, uniquement par paramètres SITL (glitch GPS sur un drone puis sur les 3, SIM_GPS* satellites ou bruit) et outils standards du labo. Rejeu testé sur des trames enregistrées dans les tests unitaires, jamais par réémission sur le réseau du labo. Ajout à ./lab/demo.sh.
 
 ### C. Audit de posture
 - [ ] Commande `chergui audit` : observation pendant N secondes (direct ou fichier), rapport par liaison (sysid/compid) : proportion MAVLink 1/2, proportion signée, link_id observés, commandes non signées par criticité, âge de la clé si une date de rotation est déclarée (le capteur n'a pas la clé, il le dit). Sorties JSON et Markdown, note de posture par liaison et recommandations.

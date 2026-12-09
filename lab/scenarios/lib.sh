@@ -58,3 +58,26 @@ conclude() {
         return 1
     fi
 }
+
+# Règle un paramètre du SIMULATEUR (SIM_*) sur un ou plusieurs drones, en parallèle :
+#   set_param "1 2 3" SIM_GPS1_NUMSATS 4
+# « param forceload » : MAVProxy envoie le paramètre sans télécharger toute la liste.
+# Une instance MAVProxy par drone, chacune avec SON composant (190 + sysid, déclaré
+# dans lab/fleet.yaml) : trois instances sous la même identité 255/230 seraient un
+# identifiant dupliqué, que le capteur signalerait à juste titre (CHG-002, CHG-006).
+set_param() {
+    local sysids=$1 name=$2 value=$3 sysid
+    for sysid in $sysids; do
+        gcs "echo '$name $value' > /tmp/p.parm && timeout 12 mavproxy.py --master=tcp:172.28.0.10:5760 --source-system=255 --source-component=$((190 + sysid)) --target-system=$sysid --non-interactive --cmd='param forceload /tmp/p.parm'" &
+    done
+    wait || true
+}
+
+# Échoue si une alerte de la règle $1 est apparue après la ligne $2.
+expect_no_rule() {
+    if alerts_since "$2" | grep -q "\"id\": \"$1\""; then
+        echo "✘ $1 inattendue" >&2
+        return 1
+    fi
+    echo "✔ pas de $1 (attendu)"
+}

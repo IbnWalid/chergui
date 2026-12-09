@@ -7,8 +7,9 @@ allowed_emitters:
   - {name: drone1, sysid: 1, compids: [1]}
   - {name: drone2, sysid: 2, compids: [1]}
   - {name: drone3, sysid: 3, compids: [1]}
-  # Station sol officielle du labo (MAVProxy, voir les scénarios).
-  - {name: station-sol, sysid: 255, compids: [190, 230], role: ground_station}
+  # Station sol officielle du labo (MAVProxy, voir les scénarios). 191-193 : une
+  # instance par drone quand un scénario règle les 3 drones en même temps.
+  - {name: station-sol, sysid: 255, compids: [190, 191, 192, 193, 230], role: ground_station}
 
 alerts:
   # Une même alerte (règle + émetteur) au plus une fois toutes les 15 s ;

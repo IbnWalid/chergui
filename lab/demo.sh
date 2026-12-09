@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Démo Chergui : lance les 4 scénarios du labo l'un après l'autre et affiche les
+# Démo Chergui : lance les scénarios du labo (lab/scenarios/0*.sh, un par règle,
+# CHG-001 à CHG-008) l'un après l'autre et affiche les
 # alertes du capteur. Démarre le labo s'il ne tourne pas. Si Wazuh tourne
 # (./lab/wazuh/up.sh), vérifie aussi que les alertes y sont arrivées.
 # Option : --pause N (secondes entre deux scénarios, 5 par défaut).
@@ -26,6 +27,7 @@ posture=$(alerts_since 0 | jq -s '[.[] | select(.rule.category == "posture")] | 
 echo "  Posture (CHG-005, liaisons sans signature, au plus une fois par heure) : $posture alerte(s) depuis le démarrage du capteur"
 
 failed=0
+scenarios=0
 if ((baseline != 0)); then
     show_alerts "$start"
     echo "✘ Ligne de base non nulle" >&2
@@ -33,6 +35,7 @@ if ((baseline != 0)); then
 fi
 for scenario in "$LAB"/scenarios/0*.sh; do
     echo
+    scenarios=$((scenarios + 1))
     "$scenario" || failed=$((failed + 1))
     sleep "$pause"
 done
@@ -46,7 +49,7 @@ fi
 
 title "Bilan"
 if ((failed == 0)); then
-    echo "✔ Les 4 règles ont été déclenchées et détectées."
+    echo "✔ $scenarios scénarios : toutes les règles attendues ont été détectées (CHG-001 à CHG-008)."
 else
     echo "✘ $failed étape(s) en échec (voir ci-dessus)." >&2
     exit 1

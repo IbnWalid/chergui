@@ -359,3 +359,18 @@ leurs raisons, les dépendances ajoutées, les points à relire.
   « dégradé » parce qu'un autre en a 14.
 - **À relire** : seuils de direction (30°) et d'ampleur (× 1,5) ; un leurrage qui déplace
   chaque drone vers un **point** commun (et non d'un même vecteur) n'est pas reconnu.
+
+## 2026-12-09 — B3 : scénarios CHG-006, CHG-007, CHG-008
+
+- **Fait** : `05-rejeu-enregistre.sh` (CHG-006 **hors ligne** : le capteur analyse
+  `tests/data/signed_replay.bin` dans un conteneur sans réseau, rien n'est réémis),
+  `06-incoherence-drone.sh` (SIM_GPS1_ALT_OFS 60 sur drone2 : CHG-007, et vérifie l'absence
+  de CHG-008), `07-leurrage-flotte.sh` (SIM_GPS1_GLTCH_X sur les 3 drones : CHG-008
+  spoofing), `08-brouillage-flotte.sh` (SIM_GPS1_NUMSATS 4 sur les 3 : CHG-008 jamming) ;
+  `set_param` et `expect_no_rule` dans `lib.sh` ; démo à 8 scénarios.
+- **Vérifié** : démo complète en 3 min 39 s, 8/8, ligne de base 0.
+- **Découverte** : premier essai des scénarios 7-8 : trois MAVProxy en parallèle sous la
+  même identité 255/230 déclenchaient CHG-002 et CHG-006, à juste titre (identité
+  dupliquée, HEARTBEAT identiques). Corrigé dans le scénario (un composant par instance,
+  191-193, déclarés dans la flotte), pas dans le capteur.
+- **À relire** : les composants 191-193 ajoutés à la station sol du labo.
