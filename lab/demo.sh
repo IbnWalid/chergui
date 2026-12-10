@@ -102,7 +102,8 @@ else
 fi
 echo "  Note : des CHG-006 « reçue à nouveau à l'identique 0.00 s plus tard » peuvent"
 echo "  apparaître quand des liaisons s'ouvrent ou se ferment au routeur (scénario 1 : 4e drone"
-echo "  au sysid 2 ; fin des scénarios 4 à 8 : stations sol du banc). La même trame passe deux"
+echo "  au sysid 2 ; fin des scénarios 4 à 8 : stations sol du banc ; scénario 11 : drone 3"
+echo "  arrêté puis relancé). La même trame passe deux"
 echo "  fois par le même chemin ; cause (routeur ou capture) à établir (docs/JOURNAL.md)."
 
 if [[ -n $("${COMPOSE[@]}" --profile wazuh ps -q --status running wazuh.manager 2>/dev/null) ]]; then
