@@ -8,16 +8,20 @@
   Markdown.
 - ``chergui dashboard --source … --config flotte.yaml`` : tableau de bord web en
   lecture seule sur http://127.0.0.1:8765 (boucle locale uniquement).
+- ``chergui forward --from alerts.json --to tcp:siem:514 --state état.json`` :
+  relais des alertes vers le SIEM, avec renvoi après coupure (ADR-0012).
 """
 
 import argparse
 import contextlib
 import json
 import os
+import signal
 import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 from chergui import __version__
 from chergui.audit import Auditor, to_markdown
@@ -25,6 +29,7 @@ from chergui.config import ConfigError, load_config
 from chergui.dashboard.server import DashboardServer, parse_listen
 from chergui.dashboard.state import DashboardState
 from chergui.engine import RuleEngine
+from chergui.forward import DEFAULT_MAX_BACKLOG_BYTES, Forwarder, parse_target
 from chergui.privileges import PrivilegeError, drop_privileges, parse_user
 from chergui.rules import build_rules
 from chergui.sensor import SensorStats, iter_messages, run, utc_now, watch
@@ -105,6 +110,31 @@ def build_parser() -> argparse.ArgumentParser:
         default="127.0.0.1:8765",
         metavar="HÔTE:PORT",
         help="adresse d'écoute, de boucle locale uniquement (défaut : 127.0.0.1:8765)",
+    )
+    forward_cmd = commands.add_parser(
+        "forward", help="relais des alertes vers le SIEM (syslog TCP), avec renvoi après coupure"
+    )
+    forward_cmd.add_argument(
+        "--from", dest="source", required=True, help="fichier d'alertes écrit par le capteur"
+    )
+    forward_cmd.add_argument("--to", required=True, metavar="tcp:HÔTE:PORT", help="SIEM (syslog)")
+    forward_cmd.add_argument(
+        "--state", required=True, help="fichier d'état : position de la dernière alerte confirmée"
+    )
+    forward_cmd.add_argument(
+        "--max-backlog-bytes",
+        type=int,
+        default=DEFAULT_MAX_BACKLOG_BYTES,
+        help="retard maximal gardé pour le renvoi ; au-delà, les plus anciennes sont "
+        "abandonnées et signalées (défaut : 10 Mio)",
+    )
+    forward_cmd.add_argument(
+        "--hostname", default="capteur", help="nom d'hôte de l'en-tête syslog (défaut : capteur)"
+    )
+    forward_cmd.add_argument(
+        "--from-start",
+        action="store_true",
+        help="au premier démarrage, transmettre tout le fichier (sinon : seulement la suite)",
     )
     return parser
 
@@ -294,6 +324,33 @@ def _dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
+def _interrupt(_signum, _frame) -> None:
+    """Traite SIGTERM comme Ctrl+C : arrêt propre (l'état est déjà enregistré)."""
+    raise KeyboardInterrupt
+
+
+def _forward(args: argparse.Namespace) -> int:
+    """Commande ``forward`` : relais des alertes vers le SIEM, jusqu'à Ctrl+C ou SIGTERM."""
+    try:
+        forwarder = Forwarder(
+            Path(args.source),
+            parse_target(args.to),
+            Path(args.state),
+            hostname=args.hostname,
+            max_backlog_bytes=args.max_backlog_bytes,
+            from_start=args.from_start,
+        )
+    except (ValueError, OSError) as error:
+        print(f"chergui forward : {error}", file=sys.stderr)
+        return 2
+    # PID 1 d'un conteneur : sans gestionnaire, SIGTERM (docker stop) serait ignoré.
+    signal.signal(signal.SIGTERM, _interrupt)
+    with contextlib.suppress(KeyboardInterrupt):
+        forwarder.run()
+    print(f"chergui forward : {forwarder.sent} alerte(s) transmise(s)", file=sys.stderr)
+    return 0
+
+
 def _build_engine(config_path: str) -> RuleEngine:
     """Charge la configuration et prépare le moteur de règles."""
     fleet = load_config(config_path)
@@ -312,5 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         return _audit(args)
     if args.command == "dashboard":
         return _dashboard(args)
+    if args.command == "forward":
+        return _forward(args)
     parser.print_help()
     return 0

@@ -15,8 +15,11 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim-bookworm
+# /var/lib/chergui-relais : état du relais vers le SIEM (chergui forward), dans un
+# volume nommé qui hérite à sa création de ce propriétaire.
 RUN useradd --uid 1001 --no-create-home --shell /usr/sbin/nologin chergui \
-    && install -d -m 0775 -o chergui -g root /var/log/chergui
+    && install -d -m 0775 -o chergui -g root /var/log/chergui \
+    && install -d -m 0700 -o chergui -g root /var/lib/chergui-relais
 COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
 USER chergui

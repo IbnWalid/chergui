@@ -17,7 +17,7 @@ if ((map_count < 262144)); then
 fi
 
 "$HERE/init.sh"
-"${COMPOSE[@]}" up -d wazuh.indexer wazuh.manager wazuh.dashboard
+"${COMPOSE[@]}" up -d wazuh.indexer wazuh.manager wazuh.dashboard relais
 
 echo "Attente du tableau de bord (1 à 3 minutes au premier lancement)…"
 for _ in $(seq 1 90); do

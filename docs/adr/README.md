@@ -17,3 +17,4 @@ options, décision, conséquences. Une ADR acceptée n'est pas réécrite : on e
 | [0009](0009-bareme-audit-de-posture.md) | Barème de l'audit de posture (`chergui audit`) | accepté |
 | [0010](0010-tableau-de-bord-bibliotheque-standard.md) | Tableau de bord web en lecture seule, bibliothèque standard seule | accepté |
 | [0011](0011-seuils-qualite-de-liaison-radio.md) | Seuils de CHG-010, qualité de liaison radio (RADIO_STATUS) | accepté |
+| [0012](0012-relais-siem-stockage-et-renvoi.md) | Relais des alertes vers le SIEM, stockage sur disque et renvoi | accepté |

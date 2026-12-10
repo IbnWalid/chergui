@@ -1,6 +1,11 @@
 # ADR-0006 : intégration Wazuh (labo single-node, collecte par fichier)
 
-**Statut** : accepté — 2026-12-09
+**Statut** : accepté — 2026-12-09 ; collecte du labo remplacée par ADR-0012 (v0.6)
+
+> **Complément v0.6** : dans le labo, le manager ne lit plus le fichier d'alertes ;
+> le relais `chergui forward` le lui transmet en syslog TCP, avec stockage et renvoi
+> (ADR-0012). L'en-tête « chergui: » et le décodeur restent identiques. La lecture par
+> fichier (`localfile`) reste valable sur un **agent** Wazuh installé sur l'hôte du capteur.
 
 ## Contexte
 

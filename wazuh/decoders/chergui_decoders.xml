@@ -1,7 +1,7 @@
 <!--
   Chergui : décodeur Wazuh des alertes du capteur (docs/alert-format.md).
-  Le logcollector préfixe chaque ligne JSON par « chergui: » (out_format, voir
-  lab/wazuh/ossec.conf) : le pré-décodage syslog en tire program_name = chergui,
+  Le relais (chergui forward) préfixe chaque ligne JSON d'un en-tête syslog
+  « date hôte chergui: » : le pré-décodage syslog en tire program_name = chergui,
   ce décodeur s'y accroche et confie le reste au décodeur JSON de Wazuh.
   Pourquoi pas une ligne JSON brute : le décodeur « json » intégré la capterait
   d'abord (il est chargé avant les décodeurs locaux) et l'origine serait perdue.

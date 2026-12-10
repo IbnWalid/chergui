@@ -125,9 +125,42 @@ services:
         limits: { cpus: "1.0", memory: 256M }
 
   # --- SIEM (profil « wazuh », lancé par lab/wazuh/up.sh) -----------------------
+
+  # Relais des alertes vers Wazuh (chergui forward, ADR-0012). Il lit le fichier
+  # d'alertes du capteur (stockage sur disque, lecture seule) et le transmet en
+  # syslog TCP ; après une coupure, il renvoie dans l'ordre ce qui n'a pas été
+  # acquitté. Seul conteneur Chergui sur le réseau du SIEM : le capteur, lui, reste
+  # sur le réseau des drones. Aucun accès MAVLink, aucune capacité.
+  relais:
+    image: chergui-capteur:dev
+    profiles: [wazuh]
+    restart: unless-stopped
+    user: "1001:1001"
+    command:
+      - forward
+      - --from=/var/log/chergui/alerts.json
+      - --to=tcp:wazuh.manager:514
+      - --state=/var/lib/chergui-relais/state.json
+      - --max-backlog-bytes=10485760
+      - --hostname=capteur
+    volumes:
+      - chergui-alerts:/var/log/chergui:ro
+      - chergui-relais:/var/lib/chergui-relais
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Adresse fixe : Wazuh n'accepte le syslog que d'elle (allowed-ips, ossec.conf).
+    networks: { siem: { ipv4_address: 172.29.0.20 } }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M, pids: 16 }
+
   # Wazuh single-node 4.14.11, d'après wazuh-docker (images épinglées par digest).
-  # Réseau « siem » séparé : Wazuh ne voit pas les drones, seulement le fichier
-  # d'alertes du capteur (volume chergui-alerts, en lecture seule).
+  # Réseau « siem » séparé : Wazuh ne voit pas les drones ; il reçoit les alertes
+  # du relais en syslog TCP (port 514, non publié sur l'hôte).
   # Certificats et mots de passe : générés par lab/wazuh/init.sh, jamais versionnés.
   # Leurs montages refusent de démarrer s'ils manquent (create_host_path: false)
   # au lieu de laisser Docker créer des répertoires vides à leur place.
@@ -165,7 +198,6 @@ services:
       - ./wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
       - ../wazuh/decoders/chergui_decoders.xml:/wazuh-config-mount/etc/decoders/chergui_decoders.xml:ro
       - ../wazuh/rules/chergui_rules.xml:/wazuh-config-mount/etc/rules/chergui_rules.xml:ro
-      - chergui-alerts:/var/log/chergui:ro
     networks: [siem]
     deploy:
       resources:
@@ -232,11 +264,16 @@ networks:
       config:
         - subnet: 172.28.0.0/24
   hote: {}
-  # Réseau du SIEM, distinct de labnet (pas de route vers les drones).
-  siem: {}
+  # Réseau du SIEM, distinct de labnet (pas de route vers les drones). Sous-réseau
+  # fixe pour l'adresse du relais, seule source syslog acceptée par Wazuh.
+  siem:
+    ipam:
+      config:
+        - subnet: 172.29.0.0/24
 
 volumes:
   chergui-alerts:
+  chergui-relais:
   wazuh_api_configuration:
   wazuh_etc:
   wazuh_logs:

@@ -14,6 +14,7 @@ au préalable : `./lab/up.sh`.
 | `06-incoherence-drone.sh` | CHG-007 (et pas CHG-008) | `SIM_GPS1_ALT_OFS = 60` sur le drone 2 seul : altitude GPS contre baromètre ; anomalie individuelle |
 | `07-leurrage-flotte.sh` | CHG-008 (`spoofing`) | `SIM_GPS1_GLTCH_X = 0.01` sur les 3 drones en même temps : même décalage, même direction |
 | `08-brouillage-flotte.sh` | CHG-008 (`jamming`) | `SIM_GPS1_NUMSATS = 4` sur les 3 drones en même temps (au lieu de 10) |
+| `09-coupure-siem.sh` | CHG-001, puis la même alerte **une fois** dans Wazuh | coupe le réseau du relais vers Wazuh (`docker network disconnect`), connecte une station sol au sysid 201 pendant la coupure, rétablit le réseau, puis compare le compte Wazuh au capteur (`check.sh --expect`). Ignoré si Wazuh ne tourne pas (ADR-0012) |
 
 ## Pourquoi c'est conforme à la charte
 

@@ -51,8 +51,14 @@ pas sur la flotte (charte du projet).
 ## Installation sur un Wazuh existant
 
 1. Copier les deux fichiers dans `/var/ossec/etc/decoders/` et `/var/ossec/etc/rules/`.
-2. Faire lire le fichier d'alertes du capteur, avec l'en-tête qui identifie l'origine
-   (dans `ossec.conf` du manager ou d'un agent) :
+2. Faire entrer les alertes avec l'en-tête qui identifie l'origine, au choix :
+
+   - **relais Chergui** (le labo, ADR-0012) : `chergui forward --from alerts.json
+     --to tcp:MANAGER:514 --state état.json` sur l'hôte du capteur, et côté manager
+     `<remote><connection>syslog</connection><port>514</port><protocol>tcp</protocol>
+     <allowed-ips>IP-DU-RELAIS</allowed-ips></remote>` ; syslog **en clair** : à
+     protéger par TLS hors d'un réseau isolé ;
+   - **agent Wazuh** sur l'hôte du capteur (liaison chiffrée), qui lit le fichier :
 
    ```xml
    <localfile>
@@ -70,5 +76,5 @@ pas sur la flotte (charte du projet).
 Une ligne JSON brute serait captée par le décodeur `json` intégré de Wazuh
 (chargé avant les décodeurs locaux) : les règles devraient alors reconnaître
 Chergui à un champ du JSON, qu'une autre source pourrait imiter par hasard.
-Avec `out_format`, c'est la **configuration du collecteur** qui dit d'où vient
+Avec `out_format` (ou l'en-tête ajouté par le relais), c'est la **chaîne de collecte** qui dit d'où vient
 la ligne ; le décodeur `chergui` s'y accroche par `program_name`.

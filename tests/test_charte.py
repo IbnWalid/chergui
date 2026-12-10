@@ -30,7 +30,10 @@ ALLOWED_WRITE_TARGETS = {"out", "stream", "handle"}
 # Unique exception, nommée : la réponse HTTP du tableau de bord au navigateur local
 # (socket liée à 127.0.0.1, voir ADR-0010). Ce module n'a aucun accès à la source
 # MAVLink (test_dashboard_server_has_no_mavlink_path ci-dessous).
-ALLOWED_ATTRIBUTE_WRITES = {("server.py", "self.wfile")}
+# Seconde exception, nommée : le relais vers le SIEM (forward.py, ADR-0012), qui ne
+# transmet que les lignes du fichier d'alertes ; il n'a aucun accès à MAVLink
+# (test_forwarder_has_no_mavlink_path ci-dessous).
+ALLOWED_ATTRIBUTE_WRITES = {("server.py", "self.wfile"), ("forward.py", "self._wire")}
 
 
 def _calls(path: Path):
@@ -91,9 +94,7 @@ def test_pymavlink_parser_has_no_output(path):
         )
 
 
-def test_dashboard_server_has_no_mavlink_path():
-    """Le serveur web n'importe ni les sources, ni pymavlink : il ne voit que l'état."""
-    path = SRC / "dashboard" / "server.py"
+def _imports(path: Path) -> set[str]:
     tree = ast.parse(path.read_text())
     imported = set()
     for node in ast.walk(tree):
@@ -101,4 +102,16 @@ def test_dashboard_server_has_no_mavlink_path():
             imported |= {alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom):
             imported.add(node.module or "")
+    return imported
+
+
+def test_dashboard_server_has_no_mavlink_path():
+    """Le serveur web n'importe ni les sources, ni pymavlink : il ne voit que l'état."""
+    imported = _imports(SRC / "dashboard" / "server.py")
     assert not {m for m in imported if m.startswith(("chergui.sources", "pymavlink"))}
+
+
+def test_forwarder_has_no_mavlink_path():
+    """Le relais vers le SIEM n'importe rien de chergui ni pymavlink : que des lignes de texte."""
+    imported = _imports(SRC / "forward.py")
+    assert not {m for m in imported if m.startswith(("chergui", "pymavlink"))}

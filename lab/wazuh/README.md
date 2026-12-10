@@ -2,9 +2,19 @@
 
 Wazuh 4.14.11 en **single-node** (manager, indexeur, tableau de bord), d'après
 [wazuh-docker](https://github.com/wazuh/wazuh-docker) : services `wazuh.*` du
-profil Compose `wazuh` dans [`../compose.yaml`](../compose.yaml). Le manager
-lit le fichier d'alertes du capteur (volume `chergui-alerts`, lecture seule) et
-applique [le décodeur et les règles Chergui](../../wazuh/).
+profil Compose `wazuh` dans [`../compose.yaml`](../compose.yaml). Le **relais**
+(service `relais`, `chergui forward`, ADR-0012) lit le fichier d'alertes du capteur
+(volume `chergui-alerts`, lecture seule) et le transmet au manager en syslog TCP
+(port 514, réseau `siem`, non publié) ; le manager applique
+[le décodeur et les règles Chergui](../../wazuh/).
+
+**Stockage et renvoi** : si Wazuh est arrêté ou injoignable, les alertes restent dans
+le fichier du capteur ; le relais les transmet au retour, dans l'ordre et sans doublon
+(il n'avance qu'après l'acquittement TCP de chaque ligne). Retard gardé au plus 10 Mio
+(`--max-backlog-bytes`) ; au-delà, les plus anciennes sont abandonnées et un avis
+`CHG-000` le signale. Suivre le relais : `docker compose -f lab/compose.yaml logs -f relais`.
+Le syslog n'est **pas chiffré** : acceptable sur ce réseau Docker isolé, à chiffrer
+(TLS) en déploiement réel (modèle de menaces, TM-014).
 
 ```bash
 ./lab/up.sh                 # labo (drones, routeur, capteur)

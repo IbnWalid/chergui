@@ -729,3 +729,31 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   valeurs inconnues, options.
 - **À relire** : l'identité de la radio (sysid/compid) que SiK utilise n'a pas pu être
   confirmée par une source (README SiK introuvable) ; la règle ne la suppose pas.
+
+## 2026-12-10 — v0.6 : stockage et renvoi des alertes vers le SIEM
+
+- **Fait** : relais `chergui forward` (service `relais`) : lit le fichier d'alertes du
+  capteur (le stockage sur disque) et le transmet à Wazuh en syslog TCP ; position
+  avancée seulement après l'acquittement TCP de chaque ligne (`TIOCOUTQ`), renvoi dans
+  l'ordre, sans doublon ; retard maximal configurable (10 Mio), pertes comptées et
+  signalées (CHG-000). Wazuh ne lit plus le fichier (bloc `localfile` retiré, volume
+  démonté) : un seul chemin, pas de doublon. ADR-0012 ; ADR-0006 complétée.
+- **Choix** : processus séparé, seul sur le réseau `siem` (sous-réseau fixe
+  172.29.0.0/24, `allowed-ips` = l'adresse du relais) ; le capteur reste sur le réseau
+  des drones. Exception d'écriture nommée dans `tests/test_charte.py`, avec un test
+  qui vérifie que le relais n'importe ni chergui ni pymavlink. Aucune dépendance ajoutée.
+- **Tests** : 12 avec un faux SIEM TCP local (ordre, reprise après redémarrage, SIEM
+  injoignable puis revenu, boucle de nouvel essai, ligne incomplète, premier démarrage,
+  taille maximale, troncature, rotation, fermeture brutale). Labo : démo complète avec
+  Wazuh arrêté 79 s au milieu (scénarios 2 à 4) puis relancé : 32 alertes dans Wazuh =
+  32 au bilan du capteur, même répartition par règle. Scénario 9 (réseau du relais
+  coupé pendant une détection) : **doublon au premier essai** ; cause : après
+  l'abandon d'une connexion non acquittée, `close()` laissait le noyau retransmettre
+  la ligne sur l'ancienne connexion. Corrigé par une fermeture brutale (`SO_LINGER` 0,
+  test d'abord) ; deux passages ensuite, 1 = 1, chemin « acquittement incomplet » emprunté.
+- `check.sh --expect` attend désormais tant que le compte est sous la valeur attendue
+  (60 s au plus) : le relais renvoie au prochain essai, jusqu'à 30 s après le retour.
+- **Modèle de menaces** : TM-014 (liaison d'alertes coupée, écoutée ou injectée) ; le
+  syslog n'est **pas chiffré** : acceptable dans le labo, TLS en déploiement réel.
+- **À relire** : « sans doublon » vaut pour les lignes acquittées (fenêtre de quelques
+  ms entre acquittement et écriture de l'état) ; acquitté par TCP ≠ traité par Wazuh.

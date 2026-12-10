@@ -11,9 +11,10 @@
 #     Sans option : tout l'historique.
 #   --expect N : nombre d'alertes écrites par le capteur sur la même période ;
 #     tout écart avec Wazuh est signalé et fait échouer le script.
-# Le manager lit le fichier d'alertes puis l'indexeur ingère : le compte monte
+# Le relais transmet, le manager analyse puis l'indexeur ingère : le compte monte
 # quelques secondes après la dernière alerte. On attend donc qu'il se stabilise
-# (deux lectures identiques à STEP_S d'intervalle, MAX_WAIT_S au plus) avant
+# (deux lectures identiques à STEP_S d'intervalle et, avec --expect, au moins N ;
+# MAX_WAIT_S au plus) avant
 # d'afficher le total et la répartition par règle Chergui et par règle Wazuh.
 # Code de sortie 1 si aucune alerte n'est trouvée ou si le compte diffère de N.
 set -euo pipefail
@@ -65,7 +66,11 @@ while ((waited < MAX_WAIT_S)); do
     waited=$((waited + STEP_S))
     result=$(search)
     current=$(total_of <<<"$result")
-    [[ $current == "$previous" ]] && break
+    # Stable, sauf s'il manque encore des alertes attendues : après une coupure, le
+    # relais renvoie le retard à son prochain essai (jusqu'à 30 s plus tard).
+    if [[ $current == "$previous" ]] && [[ -z $expect || $current -ge $expect ]]; then
+        break
+    fi
     previous=$current
 done
 stable="stabilisé"

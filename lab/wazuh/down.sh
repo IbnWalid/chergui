@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Arrête Wazuh (manager, indexeur, tableau de bord) sans toucher au labo : les
-# drones, le routeur et le capteur continuent de tourner.
+# Arrête Wazuh (manager, indexeur, tableau de bord) et le relais des alertes, sans
+# toucher au labo : les drones, le routeur et le capteur continuent de tourner. Les
+# alertes écrites pendant l'arrêt restent dans le fichier du capteur ; le relais
+# les transmet au redémarrage (./lab/wazuh/up.sh).
 #
 # Usage : down.sh [--reset] [--dry-run]
 #   --reset   supprime aussi les VOLUMES de Wazuh : alertes indexées, configuration
-#             du manager et du tableau de bord. Irréversible. Le volume
+#             du manager et du tableau de bord, état du relais. Irréversible. Le volume
 #             chergui-alerts (fichier d'alertes du capteur, partagé avec le
 #             capteur) n'est jamais supprimé. Les certificats et les mots de passe
 #             (lab/wazuh/certs/, lab/wazuh/secrets/) sont conservés : ./lab/wazuh/up.sh
@@ -13,7 +15,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 COMPOSE=(docker compose -f "$HERE/../compose.yaml" --profile wazuh)
-SERVICES=(wazuh.dashboard wazuh.manager wazuh.indexer)
+SERVICES=(relais wazuh.dashboard wazuh.manager wazuh.indexer)
 reset=0
 dry_run=0
 for arg in "$@"; do
