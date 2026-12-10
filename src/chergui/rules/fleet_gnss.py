@@ -270,11 +270,15 @@ class FleetGnss(Rule):
             entry = {"sysid": sysid, "name": self.fleet.emitter_name(sysid)}
             if kind == SPOOFING:
                 entry |= {
-                    "shift_m": round(event.magnitude, 1),
+                    # Entiers seulement dans ce tableau : Wazuh réécrit 1112.0 en 1112 ;
+                    # un même champ entier ici et décimal là (1111.9) fait rejeter
+                    # tout le document par l'indexeur (conflit de type, v0.5.2).
+                    "shift_m": round(event.magnitude),
                     "bearing_deg": round(bearing_deg(event.north, event.east)),
                 }
             else:
-                entry |= {"satellites": event.satellites, "hdop": event.hdop}
+                eph = None if event.hdop is None else round(event.hdop * 100)
+                entry |= {"satellites": event.satellites, "eph": eph}  # HDOP × 100 (MAVLink)
             drones.append(entry)
         unaffected = sorted(s for s in self._drones if s not in events)
         evidence = {

@@ -168,3 +168,34 @@ def test_formation_flight_replayed_from_a_file_is_not_spoofing():
             obs = Observation.from_message(decoded(message, sysid, 1), FIXED_TIME)
             alerts += rule.check(obs)
     assert alerts == []
+
+
+def _numbers_in_object_arrays(value, path=""):
+    """(chemin, valeur) de chaque nombre rangé dans un tableau d'objets."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _numbers_in_object_arrays(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict):
+                for key, number in item.items():
+                    if isinstance(number, int | float) and not isinstance(number, bool):
+                        yield f"{path}[].{key}", number
+
+
+@pytest.mark.parametrize(
+    "effects",
+    [
+        {1: shift(10, north=1112), 2: shift(10.5, north=1112), 3: shift(11, north=1111.9)},
+        {1: degrade(20, hdop=2.0), 2: degrade(20.5, hdop=1.5), 3: degrade(21, hdop=4.25)},
+    ],
+)
+def test_object_arrays_hold_integers_only(effects):
+    """Démo de la v0.5.1 : le leurrage du scénario 7 n'arrivait jamais dans Wazuh.
+    Le décodeur JSON de Wazuh réécrit 1112.0 en 1112 ; dans un même tableau, shift_m
+    entier pour un drone et décimal (1111.9) pour un autre fait rejeter le document
+    entier par l'indexeur (« cannot be changed from type [float] to [long] »)."""
+    (alert,) = fly(40, effects)
+    numbers = list(_numbers_in_object_arrays(alert.evidence))
+    assert numbers
+    assert all(isinstance(n, int) for _, n in numbers), numbers

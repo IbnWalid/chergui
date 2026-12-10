@@ -663,3 +663,29 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   scénario bloqué arrêté et nettoyé, échec nommé). Le blocage du scénario 4 (drone 2 pas
   démarré) est aussi prévenu en amont par `up.sh`, qui exige maintenant le sysid 2.
 - Commité avec `demo.sh`, qui appelle `run_scenario` (le bilan Wazuh y figure aussi).
+
+## 2026-12-10 — v0.5.2 : check.sh stabilisé et comparé au capteur ; leurrage perdu par Wazuh
+
+- **Fait** : `check.sh` relit l'indexeur toutes les 5 s jusqu'à deux lectures identiques
+  (60 s au plus), et `--expect N` compare au total écrit par le capteur : tout écart fait
+  échouer la démo. La démo affiche le bilan du capteur d'abord, puis Wazuh avec `--expect`.
+- **Cause réelle de l'écart 32/31** (systematic-debugging) : ce n'était pas un délai. Le
+  manager générait bien l'alerte 100218 (visible dans `/var/ossec/logs/alerts/alerts.json`)
+  mais Filebeat l'envoyait en vain : « mapper [data.evidence.drones.shift_m] cannot be
+  changed from type [float] to [long] ». Le décodeur JSON de Wazuh réécrit `1112.0` en
+  `1112` ; avec `1111.9` pour un autre drone du même tableau, l'indexeur rejette **tout le
+  document**. C'était le **leurrage du scénario 7**, perdu à chaque démo depuis que
+  CHG-008 cite les 3 drones (v0.5.1), et non la dernière alerte.
+- **Corrigé à la source** : entiers seulement dans le tableau `drones` (`shift_m` au mètre ;
+  `hdop` remplacé par `eph`, HDOP × 100, unité de `GPS_RAW_INT.eph`). Test générique : aucun
+  nombre décimal dans un tableau d'objets (échouait avant). `docs/alert-format.md` (note
+  sur les types) et `wazuh/tests/samples.txt` mis à jour ; 14/14 avec `wazuh-logtest`.
+- **Second écart, de mesure** (Wazuh 35, capteur 34) : la démo prenait son heure de départ
+  à la seconde et Wazuh filtrait sur l'heure de **traitement** par le manager. Désormais,
+  une seule horloge, celle du capteur : `--since` filtre `data.timestamp` (indexé en date),
+  la démo prend sa ligne de départ puis son heure à la milliseconde, et son bilan filtre
+  sur le même horodatage.
+- **Vérifié** : démo complète, « ✔ identique au bilan du capteur (28) », 100218 présent.
+- **Point ouvert** : des alertes écrites pendant un arrêt du manager semblent ne pas être
+  reprises (CHG-005 : 7 écrites, 4 indexées autour d'un redémarrage de Wazuh à 00:41).
+  Non investigué ; `check.sh --expect` le signalerait désormais.
