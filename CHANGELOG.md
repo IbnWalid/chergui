@@ -8,6 +8,20 @@ Le détail tâche par tâche est dans [docs/JOURNAL.md](docs/JOURNAL.md).
 
 ## [Non publié]
 
+## [0.5.2] - 2026-12-10
+
+### Corrigé
+- Wazuh : les alertes CHG-008 de leurrage étaient rejetées par l'indexeur (conflit de type
+  dans `evidence.drones`). **Format** : `shift_m` devient un entier (mètres) et `hdop`
+  devient `eph` (HDOP × 100, entier) dans ce tableau.
+- `up.sh` exige un flux de chacun des drones sysid 1, 2 et 3.
+- Démo : délai maximum sur chaque attente, échec qui nomme le scénario.
+
+### Ajouté
+- `check.sh` : attente d'un compte stable, `--expect` (comparaison au capteur), `--since`
+  sur l'horodatage du capteur.
+- `lab/wazuh/down.sh [--reset] [--dry-run]`.
+
 ## [0.5.1] - 2026-12-09
 
 ### Corrigé
@@ -101,5 +115,6 @@ Phase 1 : socle.
   sortie JSON ; ADR et modèle de menaces.
 
 [Non publié]: https://github.com/IbnWalid/chergui/compare/v0.5.0...HEAD
+[0.5.2]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.2
 [0.5.1]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.1
 [0.5.0]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.0

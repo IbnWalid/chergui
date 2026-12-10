@@ -689,3 +689,8 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
 - **Point ouvert** : des alertes écrites pendant un arrêt du manager semblent ne pas être
   reprises (CHG-005 : 7 écrites, 4 indexées autour d'un redémarrage de Wazuh à 00:41).
   Non investigué ; `check.sh --expect` le signalerait désormais.
+
+## 2026-12-10 — v0.5.2 : version
+
+- 0.5.2 dans `pyproject.toml` et `uv.lock`, `CHANGELOG.md` (changement du format de
+  `evidence.drones` signalé) ; étiquette locale annotée `v0.5.2`. Rien n'est poussé.
