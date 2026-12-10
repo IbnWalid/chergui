@@ -830,3 +830,13 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
 - **Relu sans défaut retenu** : horloge sans trafic (sources, `tick`), CHG-009 à 011,
   signe de vie, scripts de scénarios. Point connu : en analyse d'un très gros fichier
   (> 60 s de lecture), CHG-009 mesure l'heure de lecture, pas celle de capture.
+
+## 2026-12-10 — v0.6.0 : validation
+
+- Deux démos complètes enchaînées sur l'image 0.6.0 (13:32 et 13:39 UTC) : 11 scénarios
+  réussis chacune, ligne de base à 0, 40 alertes au bilan du capteur = 40 dans Wazuh
+  (même répartition par règle), dont 12 du banc de test et 7 de posture. Scénario 9 :
+  1 = 1 après la coupure ; scénario 10 : absence signalée (100295) puis signe de vie de
+  retour ; scénario 11 : perte puis retour de la liaison. Deux démos de répétition avant
+  les derniers correctifs du relais : mêmes résultats.
+- 481 tests, pre-commit, `wazuh/tests/run.sh` 21/21. Tag local v0.6.0, rien de poussé.
