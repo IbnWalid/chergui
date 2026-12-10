@@ -20,6 +20,14 @@ alerts_since() {
     "${COMPOSE[@]}" exec -T capteur sh -c "tail -n +$(($1 + 1)) $ALERTS"
 }
 
+# Alertes écrites entre la ligne $1 (exclue) et la ligne $2 (incluse). La découpe
+# se fait dans le conteneur : un « | head » ici fermerait le tube trop tôt, et
+# docker compose exec sortirait en erreur (255), ce qui arrêterait la démo.
+alerts_between() {
+    (($2 > $1)) || return 0
+    "${COMPOSE[@]}" exec -T capteur sh -c "sed -n '$(($1 + 1)),$2p' $ALERTS"
+}
+
 # Attend qu'une alerte de la règle $1 apparaisse après la ligne $2 (délai $3 s).
 wait_for_rule() {
     local rule=$1 start=$2 deadline=$((SECONDS + $3))

@@ -74,9 +74,9 @@ title "Bilan des alertes de cette démo"
 tagged=$(
     for i in "${!names[@]}"; do
         from=${boundaries[$i]} to=${boundaries[$((i + 1))]}
-        alerts_since "$from" | head -n $((to - from)) | jq -c --arg s "${names[$i]}" '. + {scenario: $s}'
+        alerts_between "$from" "$to" | jq -c --arg s "${names[$i]}" '. + {scenario: $s}'
     done
-    alerts_since "$demo_start" | head -n $((boundaries[0] - demo_start)) | jq -c '. + {scenario: "base"}'
+    alerts_between "$demo_start" "${boundaries[0]}" | jq -c '. + {scenario: "base"}'
 )
 report=$(jq -rs --argjson max "$MAX_PER_RULE_AND_SCENARIO" "
   def bench: $BENCH_JQ;
@@ -96,9 +96,10 @@ if ((total >= MAX_DEMO_TOTAL)); then
 else
     echo "  ✔ moins de $MAX_DEMO_TOTAL alertes pour la démo complète"
 fi
-echo "  Note : au scénario 1, CHG-006 peut accompagner CHG-002. Quand deux drones partagent"
-echo "  un sysid, le routeur renvoie certaines trames deux fois sur le même chemin : la"
-echo "  répétition est réelle sur le réseau, conséquence de l'identifiant dupliqué."
+echo "  Note : des CHG-006 « reçue à nouveau à l'identique 0.00 s plus tard » peuvent"
+echo "  apparaître quand des liaisons s'ouvrent ou se ferment au routeur (scénario 1 : 4e drone"
+echo "  au sysid 2 ; fin des scénarios 4 à 8 : stations sol du banc). La même trame passe deux"
+echo "  fois par le même chemin ; cause (routeur ou capture) à établir (docs/JOURNAL.md)."
 
 title "Résultat"
 if ((failed == 0)); then

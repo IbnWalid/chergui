@@ -609,3 +609,19 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
 
 - **Fait** : 0.5.1 dans `pyproject.toml` (seule source), `uv.lock`, `CHANGELOG.md` ;
   étiquette locale annotée `v0.5.1`. Rien n'est poussé.
+
+## 2026-12-10 — v0.5.1 : démo rejouée sur le code final
+
+- **Défaut corrigé** : le bilan de la démo s'arrêtait en silence (code 255). `head` fermait
+  le tube trop tôt, `docker compose exec` sortait en erreur et `pipefail` + `set -e`
+  arrêtaient le script ; la démo précédente était passée par chance (tampons). Nouvelle
+  fonction `alerts_between` : la découpe se fait dans le conteneur (`sed -n`).
+- **Résultat** (00:32 UTC) : 8 scénarios sur 8, ligne de base à 0, 32 alertes (12 du banc
+  de test), au plus 6 pour une règle dans un scénario ; CHG-008 cite les 3 drones aux
+  scénarios 7 et 8 ; plus de faux rejeu SIMSTATE au scénario 4.
+- **Point ouvert** : CHG-006 « à l'identique 0,00 s plus tard », même chemin, quand des
+  liaisons s'ouvrent ou se ferment au routeur (scénario 1 ; HEARTBEAT des stations sol
+  255/191 à 193 à la fin du scénario 8 ; MEMINFO et AHRS2 des drones juste après). Cause non
+  établie : double envoi de mavlink-router ou double capture sur l'interface `any`. Piste :
+  capturer sur `eth0` seulement et comparer. Le bilan les compte (6 sur 32) ; la démo
+  l'annonce.
