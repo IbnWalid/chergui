@@ -12,6 +12,9 @@ applique [le décodeur et les règles Chergui](../../wazuh/).
 ./lab/scenarios/02-station-sol-inconnue.sh   # une alerte, par exemple
 ./lab/wazuh/check.sh        # décompte des alertes Chergui arrivées dans l'indexeur (tout l'historique)
 ./lab/wazuh/check.sh --since 2026-12-09T22:00:00Z   # seulement depuis cet instant (UTC)
+./lab/wazuh/down.sh         # arrête Wazuh seul ; le labo continue, les données restent
+./lab/wazuh/down.sh --reset # arrête Wazuh et SUPPRIME ses volumes (alertes indexées…)
+./lab/wazuh/down.sh --reset --dry-run   # montre ce qui serait supprimé, sans rien faire
 ```
 
 Tableau de bord : <https://127.0.0.1:8443>, utilisateur `admin`, mot de passe
@@ -73,9 +76,12 @@ Pas de fichier `.env.example` : `secrets/wazuh.env` (variables `INDEXER_PASSWORD
 génère avec les empreintes qui vont avec ; un modèle à copier inviterait à des mots de
 passe choisis à la main, sans empreintes cohérentes. Le capteur, lui, ne lit aucune
 variable d'environnement.
-Repartir de zéro : `./lab/down.sh`, puis
-`docker compose -f lab/compose.yaml --profile wazuh down -v` (efface les données
-Wazuh), supprimer `lab/wazuh/certs/` et `lab/wazuh/secrets/`, relancer `up.sh`.
+Vider Wazuh sans toucher aux certificats ni aux mots de passe :
+`./lab/wazuh/down.sh --reset`, puis `./lab/wazuh/up.sh`. Les volumes supprimés sont
+ceux des seuls services Wazuh, lus dans `compose.yaml` ; `chergui-alerts`, partagé avec
+le capteur, est toujours conservé. Repartir **tout** de zéro (nouveaux certificats et
+mots de passe) : `./lab/wazuh/down.sh --reset`, supprimer `lab/wazuh/certs/` et
+`lab/wazuh/secrets/`, relancer `./lab/wazuh/up.sh`.
 
 Limite : les clés privées sont lisibles par l'uid 1000 (celui des conteneurs
 indexeur et tableau de bord). Si votre uid n'est pas 1000, adapter les

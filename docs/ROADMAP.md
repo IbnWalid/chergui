@@ -63,4 +63,4 @@
 - [ ] check.sh attend que le compte de Wazuh se stabilise (deux lectures identiques à 5 s d'intervalle, 60 s au maximum), puis le compare au bilan du capteur et signale tout écart (le CHG-008 du scénario 8 manquait à chaque démo : 31 contre 32).
 - [x] up.sh vérifie précisément les sysid 1, 2 et 3 et échoue s'il en manque un (« sysid 1, 3, 255 » a déjà été accepté).
 - [ ] Chaque attente de la démo a un délai maximum (60 s) et se termine par un échec explicite qui nomme le scénario (blocage indéfini déjà vu au scénario 4).
-- [ ] lab/wazuh/down.sh, avec une option --reset (suppression des volumes), documentée.
+- [x] lab/wazuh/down.sh, avec une option --reset (suppression des volumes), documentée.

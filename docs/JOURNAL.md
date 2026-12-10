@@ -635,3 +635,15 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   envoyé au moins deux HEARTBEAT, sinon échec qui nomme le sysid manquant. 10 tests
   (`tests/test_check_heartbeats.py`), dont le relevé réel. Vérifié sur le labo : OK avec
   1,2,3 ; échec en nommant 4 avec 1,2,3,4.
+
+## 2026-12-10 — v0.5.2 : lab/wazuh/down.sh
+
+- **Fait** : `down.sh` arrête les trois services Wazuh seulement (`compose rm --stop`),
+  le labo continue. `--reset` supprime en plus leurs volumes ; `--dry-run` montre sans agir.
+- **Choix** : la liste des volumes est **calculée** depuis `compose config` (volumes des
+  services Wazuh moins ceux qu'un autre service utilise) : `chergui-alerts`, partagé avec
+  le capteur, n'est jamais supprimé, et un volume ajouté plus tard sera pris en compte.
+  Certificats et mots de passe conservés : `up.sh` repart avec les mêmes.
+- **Vérifié** : `--reset --dry-run` (8 volumes, sans `chergui-alerts`) ; arrêt réel sans
+  `--reset` puis `up.sh` : Wazuh prêt, labo resté en route. `--reset` lui-même **non
+  exécuté** : il aurait effacé l'historique du labo d'Amine.
