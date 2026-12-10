@@ -779,3 +779,24 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   `wazuh/tests/run.sh` 17/17 dont la veille (« silence » → 100295, « ok » → rien).
 - **À relire** : la veille lit le journal d'alertes du jour (tourné à minuit) : sans
   signe de vie dedans, elle compte depuis le démarrage du collecteur ou minuit.
+
+## 2026-12-10 — v0.6 : CHG-011 « incohérence Remote ID »
+
+- **Fait** : compare la position de `OPEN_DRONE_ID_LOCATION` à la télémétrie
+  (`GLOBAL_POSITION_INT`) du même sysid ; tolérance max(30 m, 2 × précision annoncée)
+  + vitesse × écart de réception ; écart durable 3 s ; une alerte par épisode, niveau 10.
+- **SITL et opendroneid** : le binaire du labo (Copter-4.7.3) **intègre** OpenDroneID
+  (`DID_ENABLE`, `DID_MAVPORT` existent, à 0 / −1). Trois approches pour l'activer :
+  (1) réglage par MAVProxy puis redémarrage du conteneur : perdu (EEPROM simulée non
+  gardée, système de fichiers éphémère) ; (2) réglage puis `reboot` MAVLink : le SITL
+  échoue (« REBOOT FAILED »), drone remis en état ; (3) `DID_ENABLE 1`, `DID_MAVPORT 0`
+  dans `lab/sitl/lab.parm` : **fonctionne**, ~1 message LOCATION par seconde et par
+  drone, à la même position que la télémétrie.
+- **Tests** : le labo sert de ligne de base (3 drones, aucune CHG-011, 0 alerte en
+  60 s) ; la détection se teste sur 7 cas de trames **fabriquées en mémoire** (écart
+  de 500 m, précision annoncée, vitesse, position inconnue, télémétrie périmée, module
+  Remote ID séparé compid 236). Pas d'émission d'un faux Remote ID sur le réseau du
+  labo (charte) ; le SITL n'offre pas de moyen légitime de décaler sa seule position
+  Remote ID (les deux viennent de la même estimation).
+- **À relire** : le SITL publie « ODID: lost transmitter » (aucun module Remote ID
+  réel) ; seul le Remote ID transporté par MAVLink est vu, pas la diffusion radio.

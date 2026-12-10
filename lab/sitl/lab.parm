@@ -8,3 +8,8 @@ MAV1_EXTRA2 4
 MAV1_EXT_STAT 2
 # Capteurs bruts (SCALED_PRESSURE : altitude baro, comparée au GPS par CHG-007).
 MAV1_RAW_SENS 2
+# Remote ID (OpenDroneID, compilé dans ce SITL) : messages OPEN_DRONE_ID_* émis sur
+# SERIAL0, comme vers un module Remote ID ; le capteur compare la position annoncée
+# à la télémétrie (CHG-011). Réglé au démarrage : l'EEPROM simulée n'est pas gardée.
+DID_ENABLE 1
+DID_MAVPORT 0
