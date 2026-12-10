@@ -694,3 +694,22 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
 
 - 0.5.2 dans `pyproject.toml` et `uv.lock`, `CHANGELOG.md` (changement du format de
   `evidence.drones` signalé) ; étiquette locale annotée `v0.5.2`. Rien n'est poussé.
+
+## 2026-12-10 — v0.6 : CHG-009 « liaison perdue »
+
+- **Fait** : alerte de perte (niveau 8) quand un drone déclaré n'a envoyé aucun HEARTBEAT
+  depuis `timeout_s` (10 s), puis alerte de retour (niveau 3) avec la durée du silence.
+  Un drone jamais entendu n'est signalé qu'après `startup_grace_s` (60 s).
+- **Fondation** : une absence ne produit aucun message, donc aucun appel aux règles.
+  Les sources réseau (UDP, TCP, capture) rendent désormais un bloc vide après 1 s sans
+  trafic ; `iter_messages` le traduit en signal d'inactivité, et le moteur donne l'heure
+  aux règles (`RuleEngine.tick`, au plus une fois par seconde ; `Rule.tick`, vide par
+  défaut). Effet de bord utile : `chergui audit --duration` ne reste plus bloqué sur
+  une source muette.
+- **Choix** : 10 s = dix HEARTBEAT manqués à 1 Hz (fréquence du labo), marge contre un
+  à-coup du routeur ; configurable. Délai de grâce au démarrage : au lancement du labo,
+  le capteur démarre avant que les simulateurs n'émettent.
+- **Tests** : 11 (perte unique, retour, nouvel épisode, jamais entendu, démarrage lent,
+  station sol ignorée, options, inactivité de bout en bout par `watch`, tick limité).
+- **À relire** : muette en analyse de fichier (pas d'horloge de capture) ; la règle
+  Wazuh et le scénario de démo viennent avec la tâche « Wazuh, démo ».

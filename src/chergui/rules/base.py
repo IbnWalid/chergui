@@ -80,6 +80,13 @@ class Rule(ABC):
     def check(self, obs: Observation) -> list[Alert]:
         """Examine une observation et renvoie les alertes éventuelles."""
 
+    def tick(self, now: datetime) -> list[Alert]:
+        """Reçoit l'heure, même sans message ; par défaut, rien à faire.
+
+        Pour les règles qui détectent une **absence** (ex. CHG-009, liaison perdue).
+        """
+        return []
+
     def alert(
         self,
         obs: Observation,
@@ -96,6 +103,21 @@ class Rule(ABC):
         (sysid, compid) de l'observation : une alerte de flotte porte (0, 0).
         """
         sysid, compid = emitter if emitter is not None else (obs.sysid, obs.compid)
+        return self.alert_at(
+            (sysid, compid), obs.received_at, description, evidence, dedup_key, level
+        )
+
+    def alert_at(
+        self,
+        emitter: tuple[int, int],
+        at: datetime,
+        description: str,
+        evidence: dict[str, Any],
+        dedup_key: str = "",
+        level: int | None = None,
+    ) -> Alert:
+        """Fabrique une alerte sans observation (règle à horloge, depuis ``tick``)."""
+        sysid, compid = emitter
         return Alert(
             rule_id=self.id,
             rule_name=self.name,
@@ -103,7 +125,7 @@ class Rule(ABC):
             description=description,
             sysid=sysid,
             compid=compid,
-            timestamp=obs.received_at,
+            timestamp=at,
             evidence=evidence,
             dedup_key=dedup_key,
             category=self.category,

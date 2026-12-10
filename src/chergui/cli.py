@@ -214,7 +214,8 @@ def _audit(args: argparse.Namespace) -> int:
 
     def loop(chunks, stats):
         for received in iter_messages(chunks, stats=stats, dedup_window_s=args.dedup_window):
-            if received.repeat_of is None:  # une répétition n'est pas une trame de plus
+            # Inactivité (message None) : rien à compter, mais l'échéance est vérifiée.
+            if received.message is not None and received.repeat_of is None:
                 auditor.observe(received.message, received.received_at)
             if deadline is not None and time.monotonic() >= deadline:
                 break
@@ -258,9 +259,13 @@ def _dashboard(args: argparse.Namespace) -> int:
     def loop(chunks, stats):
         state.source_status = "en écoute"
         for received in iter_messages(chunks, stats=stats, dedup_window_s=args.dedup_window):
-            if received.repeat_of is None:
-                state.observe(received.message, received.received_at)
-            for alert in engine.process(received.message, received.received_at, received.repeat_of):
+            alerts = []
+            if received.message is not None:
+                if received.repeat_of is None:
+                    state.observe(received.message, received.received_at)
+                alerts += engine.process(received.message, received.received_at, received.repeat_of)
+            alerts += engine.tick(received.received_at)
+            for alert in alerts:
                 state.add_alert(alert)
         return stats
 

@@ -137,9 +137,11 @@ class Received:
 
     ``repeat_of`` : s'il s'agit d'une répétition anormale, heure de la première
     apparition de la trame identique ; sinon ``None``.
+    ``message`` vaut ``None`` pour un signal d'inactivité : la source n'a rien reçu
+    pendant ``sources.IDLE_S``, seule l'heure compte (règles sur une absence).
     """
 
-    message: mavlink.MAVLink_message
+    message: mavlink.MAVLink_message | None
     received_at: datetime
     repeat_of: datetime | None = None
 
@@ -180,6 +182,9 @@ def iter_messages(
 
     for chunk in chunks:
         received_at = clock()
+        if not chunk:  # inactivité de la source
+            yield Received(None, received_at)
+            continue
         yield from accept(decoder.feed(chunk), received_at, getattr(chunk, "flow", None))
         stats.bad_frames = decoder.bad_frames
     yield from accept(decoder.flush(), clock(), None)
@@ -200,7 +205,7 @@ def run(
     """
     stats = stats if stats is not None else SensorStats()
     for item in iter_messages(chunks, clock, stats, dedup_window_s):
-        if item.repeat_of is not None:
+        if item.message is None or item.repeat_of is not None:
             continue  # journal du trafic : une ligne par trame distincte
         out.write(json.dumps(to_record(item.message, item.received_at)) + "\n")
         out.flush()
@@ -215,11 +220,19 @@ def watch(
     stats: SensorStats | None = None,
     dedup_window_s: float = 0.0,
 ) -> SensorStats:
-    """Applique les règles et écrit une ligne JSON par alerte dans chaque sortie."""
+    """Applique les règles et écrit une ligne JSON par alerte dans chaque sortie.
+
+    À chaque message, et quand la source est inactive, le moteur reçoit aussi
+    l'heure (``engine.tick``) pour les règles qui agissent sur une absence.
+    """
     stats = stats if stats is not None else SensorStats()
     streams = list(outputs)
     for item in iter_messages(chunks, clock, stats, dedup_window_s):
-        for alert in engine.process(item.message, item.received_at, item.repeat_of):
+        alerts = []
+        if item.message is not None:
+            alerts += engine.process(item.message, item.received_at, item.repeat_of)
+        alerts += engine.tick(item.received_at)
+        for alert in alerts:
             line = json.dumps(alert.to_dict(), ensure_ascii=False) + "\n"
             for stream in streams:
                 stream.write(line)

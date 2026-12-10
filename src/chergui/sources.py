@@ -21,6 +21,7 @@ pas les commandes ; une sonde sur le segment réseau les voit (voir ADR-0005).
 
 import socket
 import struct
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -129,6 +130,12 @@ def udp_payload(packet: bytes, ports: frozenset[int]) -> Datagram | None:
 OnOpen = Callable[[], None]
 
 
+# Sans trafic pendant IDLE_S secondes, les sources réseau produisent un bloc VIDE :
+# le capteur garde ainsi la main pour les règles qui agissent sur une absence
+# (CHG-009, liaison perdue) et pour son propre signe de vie.
+IDLE_S = 1.0
+
+
 def _nothing() -> None:
     """Rappel par défaut : rien à faire une fois la source ouverte."""
 
@@ -162,9 +169,14 @@ def _iter_udp(host: str, port: int | None, on_open: OnOpen = _nothing) -> Iterat
     """Écoute des datagrammes UDP ; la socket ne sert qu'à recevoir."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind((host, port))
+        sock.settimeout(IDLE_S)
         on_open()
         while True:
-            data, _sender = sock.recvfrom(CHUNK_SIZE)
+            try:
+                data, _sender = sock.recvfrom(CHUNK_SIZE)
+            except TimeoutError:
+                yield b""
+                continue
             yield data
 
 
@@ -176,8 +188,16 @@ def _iter_tcp(host: str, port: int | None, on_open: OnOpen = _nothing) -> Iterat
     labo). Pour une écoute réellement unidirectionnelle, préférer la source UDP.
     """
     with socket.create_connection((host, port)) as sock:
+        sock.settimeout(IDLE_S)
         on_open()
-        while data := sock.recv(CHUNK_SIZE):
+        while True:
+            try:
+                data = sock.recv(CHUNK_SIZE)
+            except TimeoutError:
+                yield b""
+                continue
+            if not data:
+                return
             yield data
 
 
@@ -195,11 +215,24 @@ def _iter_capture(
     with socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(ETH_P_ALL)) as sock:
         if interface != "any":
             sock.bind((interface, ETH_P_ALL))
+        sock.settimeout(IDLE_S)
         on_open()  # CAP_NET_RAW n'est plus nécessaire à partir d'ici
+        last_yield = time.monotonic()
         while True:
-            packet, address = sock.recvfrom(CHUNK_SIZE)
+            try:
+                packet, address = sock.recvfrom(CHUNK_SIZE)
+            except TimeoutError:
+                last_yield = time.monotonic()
+                yield b""
+                continue
+            # Trafic non MAVLink seulement (ex. alertes vers le SIEM) : on rend
+            # quand même la main régulièrement.
+            if time.monotonic() - last_yield >= IDLE_S:
+                last_yield = time.monotonic()
+                yield b""
             if address[1] != ETH_P_IP:  # (interface, protocole, type de paquet, …)
                 continue
             payload = udp_payload(packet, ports)
             if payload:
+                last_yield = time.monotonic()
                 yield payload

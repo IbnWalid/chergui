@@ -67,6 +67,29 @@ class RuleEngine:
             emitted.extend(alert for alert in alerts if self._should_emit(alert))
         return emitted
 
+    TICK_S = 1.0  # au plus un tick par seconde : les règles à horloge n'ont pas besoin de plus
+
+    def tick(self, now: datetime) -> list[Alert]:
+        """Donne l'heure aux règles qui agissent sur une **absence** (ex. CHG-009).
+
+        Appelé à chaque message et quand la source est inactive ; limité à un appel
+        utile par ``TICK_S``. Même anti-répétition que pour ``process``.
+        """
+        last = getattr(self, "_last_tick", None)
+        if last is not None and (now - last).total_seconds() < self.TICK_S:
+            return []
+        self._last_tick = now
+        emitted = []
+        for rule in self.rules:
+            try:
+                alerts = rule.tick(now)
+            except Exception as error:
+                self.stats.rule_errors += 1
+                print(f"chergui : erreur dans la règle {rule.id} : {error!r}", file=self._errors)
+                continue
+            emitted.extend(alert for alert in alerts if self._should_emit(alert))
+        return emitted
+
     def _should_emit(self, alert: Alert) -> bool:
         key = (alert.rule_id, alert.sysid, alert.compid, alert.dedup_key)
         last = self.stats._last_emitted.get(key)

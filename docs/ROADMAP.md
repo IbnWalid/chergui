@@ -58,9 +58,18 @@
 - [x] Expliquer le compteur CHG-005 « 54 alertes depuis le démarrage » à la ligne de base ; vérifier que la limite d'une alerte par heure et par liaison tient vraiment.
 - [x] check.sh --since : la démo n'affiche que ses propres alertes.
 
-## En cours — v0.5.2 : fiabilité du labo
+## Fait — v0.5.2 : fiabilité du labo
 
 - [x] check.sh attend que le compte de Wazuh se stabilise (deux lectures identiques à 5 s d'intervalle, 60 s au maximum), puis le compare au bilan du capteur et signale tout écart (le CHG-008 du scénario 8 manquait à chaque démo : 31 contre 32).
 - [x] up.sh vérifie précisément les sysid 1, 2 et 3 et échoue s'il en manque un (« sysid 1, 3, 255 » a déjà été accepté).
 - [x] Chaque attente de la démo a un délai maximum (60 s) et se termine par un échec explicite qui nomme le scénario (blocage indéfini déjà vu au scénario 4).
 - [x] lab/wazuh/down.sh, avec une option --reset (suppression des volumes), documentée.
+
+## En cours — v0.6 : résilience et Remote ID
+
+- [x] CHG-009 « liaison perdue » : un drone de la liste blanche sans HEARTBEAT depuis N secondes (configurable). Une alerte de perte, puis une alerte de retour.
+- [ ] CHG-010 « qualité de liaison dégradée » à partir de RADIO_STATUS (RSSI, bruit, erreurs), seuils justifiés dans une ADR. Tests sur trames fabriquées dans les tests unitaires, jamais émises sur le réseau du labo.
+- [ ] Stockage et renvoi : si le SIEM est injoignable, les alertes sont gardées sur disque (taille maximale configurable) et renvoyées dans l'ordre, sans doublon. Scénario de démo : couper le réseau capteur → Wazuh, puis vérifier que toutes les alertes arrivent.
+- [ ] Signe de vie du capteur : un battement régulier, et une règle Wazuh qui alerte en son absence. Scénario : arrêter le capteur.
+- [ ] CHG-011 « incohérence Remote ID » : position annoncée par OPEN_DRONE_ID_LOCATION comparée à la position de télémétrie du même drone. Vérifier si ArduPilot SITL peut émettre ces messages (option opendroneid) ; sinon, tests sur trames fabriquées seulement.
+- [ ] Modèle de menaces (brouillage de la liaison d'alerte, usurpation de Remote ID), README, démo et Wazuh à jour.
