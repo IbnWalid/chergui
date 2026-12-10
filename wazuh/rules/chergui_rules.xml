@@ -129,6 +129,38 @@
     <group>chergui_fleet_gnss,chergui_gnss,</group>
   </rule>
 
+  <!-- CHG-009 : 8 perte de liaison, 3 retour (information). Groupe commun
+       chergui_link avec CHG-010 : disponibilité de la liaison des drones. -->
+  <rule id="100209" level="8">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-009$</field>
+    <field name="evidence.state">^lost$</field>
+    <description>Chergui CHG-009 : liaison perdue avec le drone sysid $(sysid) (aucun HEARTBEAT depuis $(evidence.silence_s) s)</description>
+    <group>chergui_link_lost,chergui_link,</group>
+  </rule>
+
+  <rule id="100219" level="3">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-009$</field>
+    <field name="evidence.state">^restored$</field>
+    <description>Chergui CHG-009 : liaison rétablie avec le drone sysid $(sysid) après $(evidence.silence_s) s</description>
+    <group>chergui_link_lost,chergui_link,</group>
+  </rule>
+
+  <rule id="100210" level="6">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-010$</field>
+    <description>Chergui CHG-010 : liaison radio dégradée (sysid $(sysid), contrôle $(evidence.check) : $(evidence.value) $(evidence.unit))</description>
+    <group>chergui_radio_link,chergui_link,</group>
+  </rule>
+
+  <rule id="100211" level="10">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-011$</field>
+    <description>Chergui CHG-011 : Remote ID du drone sysid $(sysid) à $(evidence.distance_m) m de sa télémétrie</description>
+    <group>chergui_remote_id,</group>
+  </rule>
+
   <!-- CHG-000 : santé du capteur lui-même (catégorie health, sysid 0). -->
   <rule id="100290" level="3">
     <if_sid>100200</if_sid>

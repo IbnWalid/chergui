@@ -72,4 +72,4 @@
 - [x] Stockage et renvoi : si le SIEM est injoignable, les alertes sont gardées sur disque (taille maximale configurable) et renvoyées dans l'ordre, sans doublon. Scénario de démo : couper le réseau capteur → Wazuh, puis vérifier que toutes les alertes arrivent.
 - [x] Signe de vie du capteur : un battement régulier, et une règle Wazuh qui alerte en son absence. Scénario : arrêter le capteur.
 - [x] CHG-011 « incohérence Remote ID » : position annoncée par OPEN_DRONE_ID_LOCATION comparée à la position de télémétrie du même drone. Vérifier si ArduPilot SITL peut émettre ces messages (option opendroneid) ; sinon, tests sur trames fabriquées seulement.
-- [ ] Modèle de menaces (brouillage de la liaison d'alerte, usurpation de Remote ID), README, démo et Wazuh à jour.
+- [x] Modèle de menaces (brouillage de la liaison d'alerte, usurpation de Remote ID), README, démo et Wazuh à jour.

@@ -7,14 +7,14 @@ Wazuh existant.
 | Fichier | Rôle |
 |---|---|
 | `decoders/chergui_decoders.xml` | décodeur `chergui` : reconnaît les lignes `… chergui: {JSON}` et extrait tous les champs |
-| `rules/chergui_rules.xml` | règles 100200-100233 (groupe `chergui`) : une règle Wazuh par règle du capteur, et une règle enfant par niveau quand le capteur le fait varier |
+| `rules/chergui_rules.xml` | règles 100200-100295 (groupe `chergui`) : une règle Wazuh par règle du capteur, et une règle enfant par niveau quand le capteur le fait varier |
 | `tests/` | une alerte réelle par règle et par niveau, et `run.sh` qui les passe dans `wazuh-logtest` |
 
 ## Correspondance des règles
 
 | Capteur | Règle Wazuh | Niveau | Groupe |
 |---|---|---|---|
-| (toute alerte non cartographiée, ex. future CHG-009) | 100200 | 6 | `chergui` |
+| (toute alerte non cartographiée, ex. future CHG-012) | 100200 | 6 | `chergui` |
 | CHG-001 émetteur inconnu | 100201 | 10 | `chergui_unknown_emitter` |
 | CHG-002 identifiant dupliqué | 100202 | 12 | `chergui_duplicate_id` |
 | CHG-003 commande critique non signée | 100203 | 8 | `chergui_unsigned_command` |
@@ -29,6 +29,13 @@ Wazuh existant.
 | CHG-007 incohérence interne | 100207 | 10 | `chergui_internal_consistency`, `chergui_gnss` |
 | CHG-008 leurrage GNSS (flotte) | 100218 | 12 | `chergui_fleet_gnss`, `chergui_gnss` |
 | CHG-008 brouillage GNSS (flotte) | 100228 | 12 | `chergui_fleet_gnss`, `chergui_gnss` |
+| CHG-009 liaison perdue | 100209 | 8 | `chergui_link_lost`, `chergui_link` |
+| CHG-009 liaison rétablie | 100219 | 3 | `chergui_link_lost`, `chergui_link` |
+| CHG-010 liaison radio dégradée | 100210 | 6 | `chergui_radio_link`, `chergui_link` |
+| CHG-011 incohérence Remote ID | 100211 | 10 | `chergui_remote_id` |
+| CHG-000 signe de vie du capteur | 100290 | 3 | `chergui_health` |
+| CHG-000 alertes abandonnées par le relais | 100291 | 10 | `chergui_health` |
+| **aucun signe de vie depuis 90 s** (veille du manager, `lab/wazuh/chergui-veille.sh`) | 100295 | 12 | `chergui_health`, `chergui_watchdog` |
 
 Wazuh ne sait pas reprendre un niveau dans un champ de l'alerte : quand le capteur
 fait varier le niveau selon le contexte, une règle enfant filtre `rule.level` et

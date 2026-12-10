@@ -7,11 +7,12 @@ règles de détection et produit des alertes JSON destinées à Wazuh.
 > Le *chergui* est un vent d'est sec qui souffle sur le Maroc : on ne le voit
 > pas, mais on le sent passer. Le capteur fait pareil avec le trafic.
 
-**État : v0.5 (phase 3 : vue flotte, posture, tableau de bord).** Le capteur
-décode le trafic, applique 8 règles (alertes JSON,
-[docs/alert-format.md](docs/alert-format.md)), audite la posture de chaque liaison
+**État : v0.6 (résilience et Remote ID).** Le capteur décode le trafic, applique
+11 règles (alertes JSON, [docs/alert-format.md](docs/alert-format.md)), émet un
+signe de vie surveillé par Wazuh, audite la posture de chaque liaison
 (`chergui audit`) et sert un tableau de bord local en lecture seule
-(`chergui dashboard`). Voir [docs/ROADMAP.md](docs/ROADMAP.md) et
+(`chergui dashboard`). Un relais (`chergui forward`) transmet les alertes au SIEM et
+les renvoie après une coupure, sans perte ni doublon. Voir [docs/ROADMAP.md](docs/ROADMAP.md) et
 [CHANGELOG.md](CHANGELOG.md).
 
 <!-- Capture animée de la démo : docs/img/demo.gif (à ajouter) -->
@@ -28,10 +29,16 @@ décode le trafic, applique 8 règles (alertes JSON,
 | CHG-006 `replay` | Rejeu probable : trame répétée à l'identique, horodatage de signature qui recule | 10 / 12 | détection |
 | CHG-007 `internal_consistency` | Le GPS d'un drone contredit durablement ses autres capteurs (estimation, vitesse, baromètre) | 10 | détection |
 | CHG-008 `fleet_gnss` | Anomalie GNSS simultanée sur plusieurs drones : leurrage ou brouillage probable dans une zone | 12 | détection (flotte) |
+| CHG-009 `link_lost` | Un drone déclaré n'envoie plus de `HEARTBEAT` depuis 10 s ; puis son retour | 8 / 3 | détection |
+| CHG-010 `radio_link` | Liaison radio durablement dégradée (`RADIO_STATUS` : marge de fondu, erreurs de réception) | 6 | détection |
+| CHG-011 `remote_id` | Position Remote ID (`OPEN_DRONE_ID_LOCATION`) en désaccord avec la télémétrie du même drone | 10 | détection |
+| CHG-000 `sensor_health` | Signe de vie du capteur (son **absence** alerte dans Wazuh, règle 100295) ; alertes abandonnées par le relais | 3 / 10 | santé |
 
 Seuils et justifications : [docs/alert-format.md](docs/alert-format.md) et les ADR
 ([0007](docs/adr/0007-criticite-des-commandes-et-posture.md),
-[0008](docs/adr/0008-seuils-de-coherence-interne.md)). Limites connues :
+[0008](docs/adr/0008-seuils-de-coherence-interne.md),
+[0011](docs/adr/0011-seuils-qualite-de-liaison-radio.md),
+[0012](docs/adr/0012-relais-siem-stockage-et-renvoi.md)). Limites connues :
 [modèle de menaces](docs/threat-model.md).
 
 ## Démarrage rapide
@@ -110,8 +117,8 @@ Arrêter le labo : `./lab/down.sh`.
 ## Démo
 
 ```bash
-./lab/demo.sh                 # démarre le labo si besoin, puis les 8 scénarios (≈ 4 min)
-./lab/wazuh/up.sh && ./lab/demo.sh   # idem, et vérifie l'arrivée des alertes dans Wazuh
+./lab/demo.sh                 # démarre le labo si besoin, puis les scénarios 1 à 8 et 11
+./lab/wazuh/up.sh && ./lab/demo.sh   # les 11 scénarios (≈ 10 min), et l'arrivée des alertes dans Wazuh
 ```
 
 La démo mesure d'abord une **ligne de base** (10 s de trafic normal : 0 alerte de
@@ -129,14 +136,20 @@ du simulateur ou avec la station sol standard** (détails : [lab/scenarios/](lab
 | 6 | altitude du GPS simulé du drone 2 décalée de 60 m (`SIM_GPS1_ALT_OFS`), baromètre inchangé | CHG-007 incohérence interne (niveau 10), sans CHG-008 |
 | 7 | même glitch GPS simulé sur les 3 drones à la fois | CHG-008 leurrage probable (niveau 12) |
 | 8 | satellites du GPS simulé ramenés de 10 à 4 sur les 3 drones (`SIM_GPS1_NUMSATS`) | CHG-008 brouillage probable (niveau 12) |
+| 9 | *(avec Wazuh)* réseau du relais vers Wazuh coupé pendant une détection, puis rétabli | CHG-001, arrivée **une fois** dans Wazuh après la coupure |
+| 10 | *(avec Wazuh)* capteur arrêté, puis relancé | Wazuh 100295 « aucun signe de vie » (niveau 12), puis signe de vie de retour |
+| 11 | drone simulé 3 arrêté, puis relancé | CHG-009 liaison perdue (niveau 8), puis rétablie (niveau 3) |
+
+CHG-010 et CHG-011 n'ont pas de scénario réseau : le simulateur n'a pas de radio, et
+aucun faux Remote ID n'est émis (charte). Ils sont testés sur des trames fabriquées en
+mémoire ; les drones du labo émettent un vrai Remote ID (ligne de base : aucune CHG-011).
 
 Les scénarios 4, 6, 7 et 8 règlent le simulateur par `PARAM_SET` non signé : le capteur
 les signale (CHG-003), c'est attendu ; la démo les marque « banc de test » et les compte
 à part. Elle finit par un **bilan de ses propres alertes** (par scénario et par règle,
 avec `lab/wazuh/check.sh --since` côté Wazuh) et vérifie deux objectifs : aucune règle
-au-delà de 20 alertes dans un scénario, moins de 40 alertes en tout. Mesure du
-2026-12-09 : 36 alertes, dont 12 du banc de test et 7 de posture ; au plus 6 pour une
-règle dans un scénario.
+au-delà de 20 alertes dans un scénario, moins de 50 alertes en tout (40 jusqu'en v0.5,
+pour 8 scénarios).
 
 Extrait de sortie :
 
@@ -158,7 +171,10 @@ Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commen
  drone2 ─┼──UDP──► mavlink-router ───── TCP 127.0.0.1:5760 (station sol ou outil sur l'hôte)
  drone3 ─┘     ▲
                └── capteur Chergui (sonde passive sur l'interface du routeur, ADR-0005)
-                     └─► alertes JSON (stdout + volume chergui-alerts) ──► Wazuh
+                     └─► alertes JSON + signe de vie (volume chergui-alerts, sur disque)
+                           └─► relais chergui forward ──syslog TCP──► Wazuh (réseau siem)
+                               (renvoi après coupure, ADR-0012)     └─ veille : alerte si
+                                                                       plus de signe de vie
 
  hôte : chergui audit / chergui dashboard ── client TCP du routeur (lecture seule)
                      └─► rapport JSON / Markdown, page http://127.0.0.1:8765
@@ -169,7 +185,8 @@ Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commen
 | `src/chergui/sources.py` | Sources UDP / TCP / fichier / capture réseau, en lecture seule |
 | `src/chergui/decoder.py` | Découpage des trames, resynchronisation, conversion en JSON |
 | `src/chergui/sensor.py` | Boucles : octets → messages → lignes JSON (`listen`) ou alertes (`watch`) |
-| `src/chergui/rules/`, `engine.py` | Règles de détection (CHG-001 à 008) et moteur (anti-répétition) |
+| `src/chergui/rules/`, `engine.py` | Règles de détection (CHG-001 à 011) et moteur (anti-répétition, horloge sans trafic) |
+| `src/chergui/forward.py` | Relais des alertes vers le SIEM, stockage et renvoi (`chergui forward`) |
 | `src/chergui/criticality.py`, `geo.py` | Criticité des commandes ; calculs géographiques (distance, altitude-pression) |
 | `src/chergui/audit.py` | Audit de posture par liaison (`chergui audit`) |
 | `src/chergui/dashboard/` | Tableau de bord web en lecture seule (`chergui dashboard`) |

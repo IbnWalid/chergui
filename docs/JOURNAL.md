@@ -800,3 +800,17 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   Remote ID (les deux viennent de la même estimation).
 - **À relire** : le SITL publie « ODID: lost transmitter » (aucun module Remote ID
   réel) ; seul le Remote ID transporté par MAVLink est vu, pas la diffusion radio.
+
+## 2026-12-10 — v0.6 : modèle de menaces, README, démo et Wazuh
+
+- **Modèle de menaces** : scénarios d'abus 9 à 11 ; TM-014 précise le brouillage de la
+  liaison d'alertes ; TM-015 usurpation de Remote ID (angle mort : diffusion radio non
+  vue) ; TM-016 brouillage de la liaison des drones (l'alerte décrit l'état, pas la
+  cause) ; chemins de revue pour le relais, la veille et les nouvelles règles.
+- **Wazuh** : 100209 / 100219 (CHG-009 perte / retour), 100210 (CHG-010), 100211
+  (CHG-011) ; `wazuh/tests/run.sh` 21/21.
+- **Démo** : tous les scénarios numérotés (`[0-9]*.sh`) ; scénario 11 (drone 3 arrêté :
+  CHG-009 perte puis retour, vérifié dans le labo) ; 9 et 10 demandent Wazuh. Plafond
+  de la démo relevé de 40 à 50 alertes : 3 scénarios de plus, dont la relance du
+  capteur (une CHG-005 de posture par liaison, comme à tout démarrage).
+- **README** : état v0.6, 11 règles + CHG-000, scénarios 9 à 11, architecture avec relais.

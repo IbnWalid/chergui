@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Démo Chergui : lance les scénarios du labo (lab/scenarios/0*.sh, un par règle,
-# CHG-001 à CHG-008) l'un après l'autre et affiche les alertes du capteur.
+# Démo Chergui : lance les scénarios du labo (lab/scenarios/[0-9]*.sh : un par
+# règle CHG-001 à CHG-009, plus la coupure de la liaison d'alertes et l'arrêt du
+# capteur, qui demandent Wazuh) l'un après l'autre et affiche les alertes du capteur.
+# CHG-010 et CHG-011 n'ont pas de scénario réseau : radio absente du simulateur, et
+# pas de faux Remote ID émis (charte) ; ils sont testés sur trames fabriquées.
 # Démarre le labo s'il ne tourne pas. Si Wazuh tourne (./lab/wazuh/up.sh),
 # vérifie aussi que les alertes DE CETTE DÉMO y sont toutes arrivées
 # (check.sh --since … --expect …).
@@ -13,7 +16,9 @@ COMPOSE=(docker compose -f "$LAB/compose.yaml")
 pause=5
 if [[ ${1:-} == --pause ]]; then pause=${2:?--pause N}; fi
 MAX_PER_RULE_AND_SCENARIO=20   # au-delà : agrégation à revoir (objectif v0.5.1)
-MAX_DEMO_TOTAL=40              # objectif : moins de 40 alertes pour toute la démo
+# Objectif v0.5 : moins de 40 alertes pour 8 scénarios. La v0.6 en ajoute 3, dont
+# la relance du capteur (une CHG-005 de posture par liaison, comme à tout démarrage).
+MAX_DEMO_TOTAL=50
 
 title() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
@@ -56,7 +61,7 @@ if ((baseline != 0)); then
 fi
 boundaries=()   # ligne de départ de chaque scénario dans le fichier d'alertes
 names=()
-for scenario in "$LAB"/scenarios/0*.sh; do
+for scenario in "$LAB"/scenarios/[0-9]*.sh; do
     echo
     scenarios=$((scenarios + 1))
     boundaries+=("$(alert_count)")
@@ -110,7 +115,7 @@ fi
 
 title "Résultat"
 if ((failed == 0)); then
-    echo "✔ $scenarios scénarios : toutes les règles attendues ont été détectées (CHG-001 à CHG-008)."
+    echo "✔ $scenarios scénarios : toutes les détections attendues ont eu lieu."
 else
     echo "✘ $failed étape(s) en échec (voir ci-dessus)." >&2
     exit 1
