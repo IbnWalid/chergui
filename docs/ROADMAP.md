@@ -43,7 +43,7 @@
 - [x] Préparer la version : CHANGELOG.md (Keep a Changelog), 0.5.0 dans pyproject.toml, tag git local v0.5.0 sur dev. Ne pousser ni le tag ni les branches.
 - [x] Brouillon d'article de blog docs/blog/2026-12-chergui-v0.5.md (~1 200 mots) : problème, approche passive, architecture, 8 règles, démo, limites, suite. Ton factuel, aucun détail utile pour attaquer un vrai drone.
 
-## En cours — v0.5.1 : finitions
+## Fait — v0.5.1 : finitions
 
 - [x] Tableau de bord : refuser toute requête dont l'en-tête Host n'est pas 127.0.0.1:PORT ou localhost:PORT (protection contre le DNS rebinding), avec des tests. Mise à jour de TM-012 et de l'ADR-0010 (http.server n'est pas prévu pour la production, d'où l'usage strictement local).
 - [x] Volume d'alertes : mesurer la répartition des alertes par règle pendant la démo ; si une règle dépasse 20 alertes pour un même scénario, corriger l'agrégation. Objectif : moins de 40 alertes pour la démo complète. Résultat documenté.
@@ -57,3 +57,10 @@
 - [x] La démo annonce que les PARAM_SET non signés du banc de test déclenchent CHG-003 (comportement attendu) et les compte à part dans le bilan.
 - [x] Expliquer le compteur CHG-005 « 54 alertes depuis le démarrage » à la ligne de base ; vérifier que la limite d'une alerte par heure et par liaison tient vraiment.
 - [x] check.sh --since : la démo n'affiche que ses propres alertes.
+
+## En cours — v0.5.2 : fiabilité du labo
+
+- [ ] check.sh attend que le compte de Wazuh se stabilise (deux lectures identiques à 5 s d'intervalle, 60 s au maximum), puis le compare au bilan du capteur et signale tout écart (le CHG-008 du scénario 8 manquait à chaque démo : 31 contre 32).
+- [x] up.sh vérifie précisément les sysid 1, 2 et 3 et échoue s'il en manque un (« sysid 1, 3, 255 » a déjà été accepté).
+- [ ] Chaque attente de la démo a un délai maximum (60 s) et se termine par un échec explicite qui nomme le scénario (blocage indéfini déjà vu au scénario 4).
+- [ ] lab/wazuh/down.sh, avec une option --reset (suppression des volumes), documentée.

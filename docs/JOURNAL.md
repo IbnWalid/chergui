@@ -625,3 +625,13 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   établie : double envoi de mavlink-router ou double capture sur l'interface `any`. Piste :
   capturer sur `eth0` seulement et comparer. Le bilan les compte (6 sur 32) ; la démo
   l'annonce.
+
+## 2026-12-10 — v0.5.2 : up.sh vérifie les sysid 1, 2 et 3
+
+- **Constat** : `check_heartbeats.py --expect 3` comptait des émetteurs distincts ; un
+  relevé « sysid 1, 3, 255 » (deux drones et la station sol) passait pour « Labo OK »
+  alors que le drone 2 n'avait pas démarré.
+- **Corrigé** : `--sysids 1,2,3` (liste précise, `--expect` retiré) ; chacun doit avoir
+  envoyé au moins deux HEARTBEAT, sinon échec qui nomme le sysid manquant. 10 tests
+  (`tests/test_check_heartbeats.py`), dont le relevé réel. Vérifié sur le labo : OK avec
+  1,2,3 ; échec en nommant 4 avec 1,2,3,4.

@@ -5,8 +5,11 @@ sur la socket (outil passif, comme le capteur). Bibliothèque standard
 uniquement, pour pouvoir le lancer avant même ``uv sync``.
 
 Usage : python3 lab/check_heartbeats.py [--host 127.0.0.1] [--port 5760]
-        [--expect 3] [--timeout 30]
-Code de sortie 0 si ``--expect`` drones distincts ont été vus, 1 sinon.
+        [--sysids 1,2,3] [--timeout 30]
+Code de sortie 0 si **chacun** des sysid attendus a envoyé au moins deux
+HEARTBEAT, 1 sinon. On vérifie des identifiants précis, pas un nombre : un
+relevé « sysid 1, 3, 255 » (deux drones et une station sol) compte bien trois
+émetteurs, mais le drone 2 manque (v0.5.2).
 """
 
 import argparse
@@ -55,12 +58,33 @@ def extract_frames(buffer: bytearray) -> list[tuple[int, int]]:
     return frames
 
 
+MIN_HEARTBEATS = 2  # au moins deux : le flux est continu, pas un message isolé
+
+
+def parse_sysids(text: str) -> list[int]:
+    """Lit « 1,2,3 » ; refuse une liste vide ou un identifiant hors de 1..255."""
+    try:
+        sysids = sorted({int(part) for part in text.split(",") if part.strip()})
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"liste de sysid attendue, pas {text!r}") from error
+    if not sysids or not all(1 <= s <= 255 for s in sysids):
+        raise argparse.ArgumentTypeError(f"sysid entre 1 et 255 attendus, pas {text!r}")
+    return sysids
+
+
+def missing_sysids(counts: dict[int, int], expected: list[int]) -> list[int]:
+    """Sysid attendus qui n'ont pas encore envoyé ``MIN_HEARTBEATS`` HEARTBEAT."""
+    return [s for s in expected if counts.get(s, 0) < MIN_HEARTBEATS]
+
+
 def main() -> int:
     """Écoute le routeur jusqu'à voir le nombre de drones attendu ou expiration."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5760)
-    parser.add_argument("--expect", type=int, default=3, help="nombre de drones attendus")
+    parser.add_argument(
+        "--sysids", type=parse_sysids, default=[1, 2, 3], help="sysid attendus, ex. 1,2,3"
+    )
     parser.add_argument("--timeout", type=float, default=30.0, help="délai maximal en secondes")
     args = parser.parse_args()
 
@@ -87,17 +111,20 @@ def main() -> int:
         for sysid, msgid in extract_frames(buffer):
             if msgid == HEARTBEAT_ID:
                 counts[sysid] = counts.get(sysid, 0) + 1
-        # Au moins 2 HEARTBEAT par drone : on est sûr que le flux est continu.
-        if sum(1 for n in counts.values() if n >= 2) >= args.expect:
+        if not missing_sysids(counts, args.sysids):
             break
     if sock is not None:
         sock.close()
 
     seen = ", ".join(f"sysid {s} : {n}" for s, n in sorted(counts.items())) or "aucun"
     print(f"HEARTBEAT reçus — {seen}")
-    ok = sum(1 for n in counts.values() if n >= 2) >= args.expect
-    print("Labo OK" if ok else f"Échec : {args.expect} drones attendus", file=sys.stderr)
-    return 0 if ok else 1
+    missing = missing_sysids(counts, args.sysids)
+    if missing:
+        absent = ", ".join(str(s) for s in missing)
+        print(f"Échec : pas de flux continu pour le(s) sysid {absent}", file=sys.stderr)
+        return 1
+    print("Labo OK : sysid " + ", ".join(str(s) for s in args.sysids))
+    return 0
 
 
 if __name__ == "__main__":
