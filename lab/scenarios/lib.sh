@@ -9,15 +9,30 @@ export COMPOSE_IGNORE_ORPHANS=True
 LAB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE=(docker compose -f "$LAB/compose.yaml")
 ALERTS=/var/log/chergui/alerts.json
+# Aucune attente sans fin (v0.5.2) : chaque attente du banc est bornée par
+# MAX_WAIT_S, chaque commande Docker par bounded. Nom du scénario en cours,
+# repris dans les messages d'échec.
+MAX_WAIT_S=${MAX_WAIT_S:-60}
+SCENARIO=${SCENARIO:-$(basename "$0" .sh)}
+# Arrêté par timeout (SIGTERM) : on sort proprement, pour que le « trap … EXIT »
+# du scénario remette le simulateur dans son état normal.
+trap 'exit 143' TERM
+
+# Lance une commande avec un délai maximal ($1, secondes) ; code 124 si dépassé.
+bounded() {
+    local limit=$1
+    shift
+    timeout --kill-after=5 "$limit" "$@"
+}
 
 # Nombre d'alertes déjà écrites par le capteur.
 alert_count() {
-    "${COMPOSE[@]}" exec -T capteur sh -c "wc -l < $ALERTS"
+    bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "wc -l < $ALERTS"
 }
 
 # Alertes écrites après la ligne $1.
 alerts_since() {
-    "${COMPOSE[@]}" exec -T capteur sh -c "tail -n +$(($1 + 1)) $ALERTS"
+    bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "tail -n +$(($1 + 1)) $ALERTS"
 }
 
 # Alertes écrites entre la ligne $1 (exclue) et la ligne $2 (incluse). La découpe
@@ -25,12 +40,15 @@ alerts_since() {
 # docker compose exec sortirait en erreur (255), ce qui arrêterait la démo.
 alerts_between() {
     (($2 > $1)) || return 0
-    "${COMPOSE[@]}" exec -T capteur sh -c "sed -n '$(($1 + 1)),$2p' $ALERTS"
+    bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "sed -n '$(($1 + 1)),$2p' $ALERTS"
 }
 
-# Attend qu'une alerte de la règle $1 apparaisse après la ligne $2 (délai $3 s).
+# Attend qu'une alerte de la règle $1 apparaisse après la ligne $2 (délai $3 s,
+# plafonné à MAX_WAIT_S).
 wait_for_rule() {
-    local rule=$1 start=$2 deadline=$((SECONDS + $3))
+    local rule=$1 start=$2 limit=$3
+    ((limit <= MAX_WAIT_S)) || limit=$MAX_WAIT_S
+    local deadline=$((SECONDS + limit))
     until alerts_since "$start" | grep -q "\"id\": \"$rule\""; do
         if ((SECONDS >= deadline)); then
             return 1
@@ -58,7 +76,7 @@ count_category() {
 
 # Lance la station sol MAVProxy du labo avec une commande shell ($1).
 gcs() {
-    "${COMPOSE[@]}" --profile scenarios run --rm --entrypoint sh gcs -c "$1" >/dev/null 2>&1
+    bounded "$MAX_WAIT_S" "${COMPOSE[@]}" --profile scenarios run --rm --entrypoint sh gcs -c "$1" >/dev/null 2>&1
 }
 
 # Conclusion d'un scénario : $1 règle attendue, $2 ligne de départ, $3 délai.
@@ -68,7 +86,7 @@ conclude() {
         echo "✔ $1 détectée"
     else
         show_alerts "$2"
-        echo "✘ $1 non détectée en $3 s" >&2
+        echo "✘ Scénario $SCENARIO : $1 non détectée en $(($3 < MAX_WAIT_S ? $3 : MAX_WAIT_S)) s" >&2
         return 1
     fi
 }
@@ -94,4 +112,21 @@ expect_no_rule() {
         return 1
     fi
     echo "✔ pas de $1 (attendu)"
+}
+
+# Lance un scénario ($1) avec un délai maximal global ($2 s, 240 par défaut) et
+# nomme le scénario en cas d'échec ou de dépassement. Code de sortie du scénario.
+run_scenario() {
+    local path=$1 limit=${2:-240} name code=0
+    name=$(basename "$path" .sh)
+    # Bash ne traite SIGTERM qu'une fois la commande en cours terminée (bornée à
+    # MAX_WAIT_S) ; le nettoyage du trap EXIT peut lui aussi durer MAX_WAIT_S.
+    # SIGKILL n'arrive donc qu'après cette marge : le simulateur est remis en état.
+    env SCENARIO="$name" timeout --kill-after=$((2 * MAX_WAIT_S + 15)) "$limit" "$path" || code=$?
+    if ((code == 124 || code == 137)); then
+        echo "✘ Scénario $name : délai maximal dépassé ($limit s), arrêté" >&2
+    elif ((code != 0)); then
+        echo "✘ Scénario $name : échec (code $code)" >&2
+    fi
+    return "$code"
 }

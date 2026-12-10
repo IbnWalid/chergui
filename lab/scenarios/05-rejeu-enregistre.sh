@@ -6,7 +6,7 @@
 # trames enregistrées (charte du projet). Le conteneur n'a même pas de réseau.
 source "$(dirname "$0")/lib.sh"
 echo "▶ Scénario 5 : rejeu de trames signées, analysé sur un enregistrement (hors ligne)"
-alerts=$(docker run --rm --network none --read-only --cap-drop ALL \
+alerts=$(bounded "$MAX_WAIT_S" docker run --rm --network none --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true \
     -v "$LAB/../tests/data/signed_replay.bin:/data/replay.bin:ro" \
     -v "$LAB/fleet.yaml:/etc/chergui/fleet.yaml:ro" \
@@ -16,6 +16,6 @@ echo "$alerts" | jq -r 'select(.rule.id == "CHG-006") | "  [\(.rule.id) · nivea
 if echo "$alerts" | grep -q '"id": "CHG-006"'; then
     echo "✔ CHG-006 détectée"
 else
-    echo "✘ CHG-006 non détectée" >&2
+    echo "✘ Scénario $SCENARIO : CHG-006 non détectée" >&2
     exit 1
 fi

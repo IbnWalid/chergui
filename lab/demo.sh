@@ -2,7 +2,8 @@
 # Démo Chergui : lance les scénarios du labo (lab/scenarios/0*.sh, un par règle,
 # CHG-001 à CHG-008) l'un après l'autre et affiche les alertes du capteur.
 # Démarre le labo s'il ne tourne pas. Si Wazuh tourne (./lab/wazuh/up.sh),
-# vérifie aussi que les alertes DE CETTE DÉMO y sont arrivées (check.sh --since).
+# vérifie aussi que les alertes DE CETTE DÉMO y sont toutes arrivées
+# (check.sh --since … --expect …).
 # Bilan : répartition des alertes de la démo par scénario et par règle ; les
 # CHG-003 provoquées par le banc de test lui-même sont comptées à part.
 # Option : --pause N (secondes entre deux scénarios, 5 par défaut).
@@ -22,8 +23,11 @@ if [[ -z $("${COMPOSE[@]}" ps -q --status running capteur 2>/dev/null) ]]; then
 fi
 
 source "$LAB/scenarios/lib.sh"
-demo_start_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+# Ligne de départ PUIS heure de départ (à la milliseconde) : le bilan et Wazuh
+# retiennent les alertes horodatées par le capteur à partir de cette heure ;
+# une alerte écrite juste avant n'est comptée ni d'un côté ni de l'autre.
 demo_start=$(alert_count)
+demo_start_time=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
 title "Démo du $demo_start_time (UTC)"
 cat <<'TXT'
   Les scénarios 4, 6, 7 et 8 règlent des paramètres du SIMULATEUR (SIM_*) par
@@ -57,17 +61,10 @@ for scenario in "$LAB"/scenarios/0*.sh; do
     scenarios=$((scenarios + 1))
     boundaries+=("$(alert_count)")
     names+=("$(basename "$scenario" .sh)")
-    "$scenario" || failed=$((failed + 1))
+    run_scenario "$scenario" || failed=$((failed + 1))
     sleep "$pause"
 done
 boundaries+=("$(alert_count)")
-
-if [[ -n $("${COMPOSE[@]}" --profile wazuh ps -q --status running wazuh.manager 2>/dev/null) ]]; then
-    title "Wazuh (alertes de cette démo uniquement)"
-    sleep 10   # le temps que le manager lise le fichier et que l'indexeur l'ingère
-    "$LAB/wazuh/check.sh" --since "$demo_start_time" || failed=$((failed + 1))
-    echo "  Tableau de bord : https://127.0.0.1:8443 (Threat Hunting, rule.groups: chergui)"
-fi
 
 title "Bilan des alertes de cette démo"
 # Alertes de la démo, chacune étiquetée par son scénario (ou « base » avant le 1er).
@@ -78,6 +75,8 @@ tagged=$(
     done
     alerts_between "$demo_start" "${boundaries[0]}" | jq -c '. + {scenario: "base"}'
 )
+# Comparaison de chaînes ISO 8601 : même préfixe, heure du capteur en UTC.
+tagged=$(jq -c --arg since "${demo_start_time%Z}" 'select(.timestamp >= $since)' <<<"$tagged")
 report=$(jq -rs --argjson max "$MAX_PER_RULE_AND_SCENARIO" "
   def bench: $BENCH_JQ;
   def tag: if bench then \"CHG-003 (banc)\" else .rule.id end;
@@ -100,6 +99,14 @@ echo "  Note : des CHG-006 « reçue à nouveau à l'identique 0.00 s plus tard 
 echo "  apparaître quand des liaisons s'ouvrent ou se ferment au routeur (scénario 1 : 4e drone"
 echo "  au sysid 2 ; fin des scénarios 4 à 8 : stations sol du banc). La même trame passe deux"
 echo "  fois par le même chemin ; cause (routeur ou capture) à établir (docs/JOURNAL.md)."
+
+if [[ -n $("${COMPOSE[@]}" --profile wazuh ps -q --status running wazuh.manager 2>/dev/null) ]]; then
+    title "Wazuh (alertes de cette démo uniquement)"
+    # check.sh attend que le compte de l'indexeur se stabilise (60 s au plus),
+    # puis le compare au total écrit par le capteur pendant la démo.
+    "$LAB/wazuh/check.sh" --since "$demo_start_time" --expect "$total" || failed=$((failed + 1))
+    echo "  Tableau de bord : https://127.0.0.1:8443 (Threat Hunting, rule.groups: chergui)"
+fi
 
 title "Résultat"
 if ((failed == 0)); then

@@ -4,6 +4,6 @@
 source "$(dirname "$0")/lib.sh"
 echo "▶ Scénario 1 : un 4e drone simulé reprend le sysid 2"
 start=$(alert_count)
-"${COMPOSE[@]}" --profile scenarios up -d drone4 >/dev/null 2>&1
-trap '"${COMPOSE[@]}" --profile scenarios rm -sf drone4 >/dev/null 2>&1' EXIT
+bounded "$MAX_WAIT_S" "${COMPOSE[@]}" --profile scenarios up -d drone4 >/dev/null 2>&1
+trap 'bounded "$MAX_WAIT_S" "${COMPOSE[@]}" --profile scenarios rm -sf drone4 >/dev/null 2>&1' EXIT
 conclude CHG-002 "$start" 60

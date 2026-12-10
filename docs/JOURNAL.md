@@ -647,3 +647,19 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
 - **Vérifié** : `--reset --dry-run` (8 volumes, sans `chergui-alerts`) ; arrêt réel sans
   `--reset` puis `up.sh` : Wazuh prêt, labo resté en route. `--reset` lui-même **non
   exécuté** : il aurait effacé l'historique du labo d'Amine.
+
+## 2026-12-10 — v0.5.2 : délais maximum dans la démo
+
+- **Fait** : `lib.sh` borne chaque commande Docker du banc (`bounded`, 30 à 60 s) et chaque
+  attente d'alerte (`wait_for_rule` plafonné à `MAX_WAIT_S` = 60 s) ; `run_scenario` borne
+  chaque scénario (240 s) et nomme celui qui échoue ou dépasse
+  (« ✘ Scénario 04-glitch-gps : délai maximal dépassé (240 s), arrêté »). Les messages
+  « non détectée » nomment aussi le scénario.
+- **Choix** : `trap 'exit 143' TERM` pour que le nettoyage du scénario (remise à zéro des
+  paramètres du simulateur) ait lieu même après un dépassement ; SIGKILL n'arrive
+  qu'après une marge de 2 × `MAX_WAIT_S` + 15 s, car bash ne traite SIGTERM qu'une fois la
+  commande en cours terminée.
+- **Tests** : `tests/test_lab_scripts.py` (5 cas, sans le labo : plafond de l'attente,
+  scénario bloqué arrêté et nettoyé, échec nommé). Le blocage du scénario 4 (drone 2 pas
+  démarré) est aussi prévenu en amont par `up.sh`, qui exige maintenant le sysid 2.
+- Commité avec `demo.sh`, qui appelle `run_scenario` (le bilan Wazuh y figure aussi).
