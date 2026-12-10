@@ -32,7 +32,7 @@ incompatible incrémente ce numéro.
 | `rule.id` | texte `CHG-NNN` | Identifiant stable de la règle (catalogue ci-dessous) |
 | `rule.name` | texte | Nom de la règle, identique à sa section dans le YAML de la flotte |
 | `rule.level` | entier 0-15 | Gravité, sur l'échelle des niveaux Wazuh (voir plus bas) ; peut varier selon le contexte pour une même règle (CHG-003, CHG-005) |
-| `rule.category` | `"detection"` ou `"posture"` | `detection` : comportement anormal observé ; `posture` : faiblesse de configuration, présente même en fonctionnement normal (ajouté en v0.5, compatible : une alerte sans ce champ est une détection) |
+| `rule.category` | `"detection"`, `"posture"` ou `"health"` | `detection` : comportement anormal observé ; `posture` : faiblesse de configuration, présente même en fonctionnement normal (ajouté en v0.5, compatible : une alerte sans ce champ est une détection) ; `health` : santé du capteur lui-même, CHG-000 (v0.6) |
 | `description` | texte (français) | Résumé lisible de cette alerte précise |
 | `sysid` | entier 0-255 | Identifiant système MAVLink de l'**émetteur** observé ; 0 pour une alerte de flotte (CHG-008), les drones concernés sont dans `evidence.drones` |
 | `compid` | entier 0-255 | Identifiant de composant MAVLink de l'émetteur observé |
@@ -60,6 +60,7 @@ pas l'émetteur (sauf signature vérifiée) : il peut être usurpé
 
 | `rule.id` | `rule.name` | Niveau | Déclencheur | Preuves (`evidence`) |
 |-----------|-------------|--------|-------------|----------------------|
+| CHG-000 | `sensor_health` | 3 / 10 | Santé du capteur (catégorie `health`, sysid 0). **Signe de vie** (niveau 3, `event` = `heartbeat`) : au démarrage puis toutes les `--heartbeat` secondes (60 par défaut, 30 dans le labo ; sources réseau seulement), même sans trafic. Son **absence** est le signal : la veille Wazuh (règle 100295) alerte après 90 s sans signe de vie. **Alertes abandonnées** (niveau 10, `event` = `backlog_dropped`) : écrit par le relais `chergui forward` quand le retard dépasse sa taille maximale (ADR-0012). Ni l'un ni l'autre n'est compté dans le bilan des alertes | `event` ; signe de vie : `interval_s`, `uptime_s`, `messages`, `alerts`, `bad_frames` ; abandon : `dropped` |
 | CHG-001 | `unknown_emitter` | 10 | Couple sysid/compid absent de la liste blanche | `message_type` ; `known_sysid` (sysid déclaré avec d'autres compids ?) ; si oui : `emitter_name`, `allowed_compids` |
 | CHG-002 | `duplicate_id` | 12 | ≥ `min_anomalies` (5) écarts de `seq` hors de 1..`max_gap` (10) en `window_s` (10 s), pour un même sysid/compid | `anomalies`, `window_s`, `last_gap`, `recent_seq` (12 derniers numéros), `message_type` |
 | CHG-003 | `unsigned_command` | 6 / 8 / 10 / 12 | Commande de **contrôle** ou **critique** (`src/chergui/criticality.py`) sans bloc de signature, destinée à un véhicule (cible ≠ station sol déclarée). Les commandes de lecture (ex. `GET_HOME_POSITION`) sont ignorées. Niveau : contrôle 6, critique 8 ; 10 et 12 si la cible déclare `signing_expected` | `message_type`, `criticality`, `signing_expected`, `target_system`, `target_component`, `target_name` ; selon le type : `command` + `command_name`, `base_mode` + `custom_mode`, `param_id`, `mission_seq` |

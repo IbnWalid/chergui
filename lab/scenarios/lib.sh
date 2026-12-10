@@ -30,9 +30,13 @@ alert_count() {
     bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "wc -l < $ALERTS"
 }
 
+# Les signes de vie du capteur (CHG-000, catégorie health) ne sont pas des alertes
+# de scénario : alerts_since et alerts_between les écartent (filtre dans le conteneur).
+NOT_HEALTH="grep -v '\"category\": \"health\"' || true"
+
 # Alertes écrites après la ligne $1.
 alerts_since() {
-    bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "tail -n +$(($1 + 1)) $ALERTS"
+    bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "tail -n +$(($1 + 1)) $ALERTS | { $NOT_HEALTH; }"
 }
 
 # Alertes écrites entre la ligne $1 (exclue) et la ligne $2 (incluse). La découpe
@@ -40,7 +44,7 @@ alerts_since() {
 # docker compose exec sortirait en erreur (255), ce qui arrêterait la démo.
 alerts_between() {
     (($2 > $1)) || return 0
-    bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "sed -n '$(($1 + 1)),$2p' $ALERTS"
+    bounded 30 "${COMPOSE[@]}" exec -T capteur sh -c "sed -n '$(($1 + 1)),$2p' $ALERTS | { $NOT_HEALTH; }"
 }
 
 # Attend qu'une alerte de la règle $1 apparaisse après la ligne $2 (délai $3 s,

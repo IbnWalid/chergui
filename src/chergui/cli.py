@@ -77,6 +77,13 @@ def build_parser() -> argparse.ArgumentParser:
     watch_cmd.add_argument(
         "--alerts-file", help="fichier où ajouter aussi les alertes (ex. lu par Wazuh)"
     )
+    watch_cmd.add_argument(
+        "--heartbeat",
+        type=float,
+        default=60.0,
+        metavar="SECONDES",
+        help="intervalle du signe de vie CHG-000 dans les sorties (défaut : 60 ; 0 = aucun)",
+    )
     audit_cmd = commands.add_parser(
         "audit",
         parents=[source],
@@ -204,6 +211,9 @@ def _watch(args: argparse.Namespace) -> int:
     except ConfigError as error:
         print(f"chergui : configuration invalide : {error}", file=sys.stderr)
         return 2
+    if args.heartbeat < 0:
+        print("chergui : --heartbeat doit être ≥ 0", file=sys.stderr)
+        return 2
     stats = SensorStats()
     with contextlib.ExitStack() as stack:
         outputs = [sys.stdout]
@@ -217,7 +227,13 @@ def _watch(args: argparse.Namespace) -> int:
         code = _execute(
             args,
             lambda chunks, st: watch(
-                chunks, engine, outputs, stats=st, dedup_window_s=args.dedup_window
+                chunks,
+                engine,
+                outputs,
+                stats=st,
+                dedup_window_s=args.dedup_window,
+                # Analyse de fichier : pas de signe de vie (rien ne « vit » en continu).
+                heartbeat_s=0 if args.source.startswith("file:") else args.heartbeat,
             ),
             stats,
         )

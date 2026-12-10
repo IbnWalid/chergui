@@ -44,7 +44,8 @@ filters='{"term":{"rule.groups":"chergui"}}'
 if [[ -n $since ]]; then
     filters+=",{\"range\":{\"data.timestamp\":{\"gte\":\"$since\"}}}"
 fi
-query="{\"query\":{\"bool\":{\"filter\":[$filters]}},\"aggs\":{\"chergui\":{\"terms\":{\"field\":\"data.rule.id\",\"size\":50}},\"wazuh\":{\"terms\":{\"field\":\"rule.id\",\"size\":50}}}}"
+# Hors santé du capteur (signes de vie, veille) : ce ne sont pas des alertes du bilan.
+query="{\"query\":{\"bool\":{\"filter\":[$filters],\"must_not\":[{\"term\":{\"rule.groups\":\"chergui_health\"}}]}},\"aggs\":{\"chergui\":{\"terms\":{\"field\":\"data.rule.id\",\"size\":50}},\"wazuh\":{\"terms\":{\"field\":\"rule.id\",\"size\":50}}}}"
 
 # Une lecture de l'indexeur (réponse JSON brute), bornée dans le temps.
 search() {

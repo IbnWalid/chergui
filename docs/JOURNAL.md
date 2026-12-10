@@ -757,3 +757,25 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   syslog n'est **pas chiffré** : acceptable dans le labo, TLS en déploiement réel.
 - **À relire** : « sans doublon » vaut pour les lignes acquittées (fenêtre de quelques
   ms entre acquittement et écriture de l'état) ; acquitté par TCP ≠ traité par Wazuh.
+
+## 2026-12-10 — v0.6 : signe de vie du capteur et veille Wazuh
+
+- **Fait** : `chergui watch --heartbeat N` (60 s par défaut, 30 dans le labo) écrit un
+  CHG-000 « signe de vie » (catégorie `health`, niveau 3) au démarrage puis toutes les
+  N secondes, même sans trafic (horloge de la v0.6), avec un petit bilan ; pas en
+  analyse de fichier. Wazuh : 100290 (signe de vie), 100291 (alertes abandonnées par
+  le relais), **100295** (niveau 12) quand aucun signe de vie depuis 90 s.
+- **Choix** : l'absence se constate côté SIEM (le capteur ne peut pas signaler sa
+  propre disparition) : le manager lance `chergui-veille.sh` toutes les 30 s
+  (localfile `command`), qui lit l'âge du dernier 100290 dans son journal d'alertes.
+  Couvre capteur arrêté, bloqué, relais ou réseau coupé. `ignore="120"` : une alerte
+  toutes les 2 min au plus tant que dure le silence. Signes de vie écartés des bilans
+  (`alerts_since`, `alerts_between`, `check.sh`). Outil `lab/wazuh/wait-rule.sh`.
+- **Débogage** : premier essai du scénario 10 sans alerte : le script disait bien
+  « silence », mais en `full_command` Wazuh présente la sortie après un saut de ligne,
+  et la règle ne la reconnaissait pas. Corrigé par `command` (une ligne = un
+  événement) ; ensuite, absence signalée 118 s après l'arrêt, signe de vie revenu.
+- **Tests** : 4 unitaires (intervalle sans trafic, bilan, désactivé, pas en fichier),
+  `wazuh/tests/run.sh` 17/17 dont la veille (« silence » → 100295, « ok » → rien).
+- **À relire** : la veille lit le journal d'alertes du jour (tourné à minuit) : sans
+  signe de vie dedans, elle compte depuis le démarrage du collecteur ou minuit.

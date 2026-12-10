@@ -7,8 +7,10 @@ from typing import Any
 SENSOR_NAME = "chergui"
 FORMAT_VERSION = 1
 # « detection » : comportement anormal observé ; « posture » : faiblesse de
-# configuration (ex. liaison non signée), constatée même en fonctionnement normal.
-CATEGORIES = ("detection", "posture")
+# configuration (ex. liaison non signée), constatée même en fonctionnement normal ;
+# « health » : santé du capteur lui-même (CHG-000 : signe de vie, alertes perdues).
+CATEGORIES = ("detection", "posture", "health")
+HEALTH_RULE = ("CHG-000", "sensor_health")
 
 
 @dataclass

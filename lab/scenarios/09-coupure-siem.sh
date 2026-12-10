@@ -28,6 +28,7 @@ conclude CHG-001 "$start" 20 || exit 1
 echo "  Alerte écrite sur le disque du capteur pendant la coupure ; réseau rétabli"
 reconnect
 trap - EXIT
-# Toutes les alertes du capteur depuis le début du scénario (hors signes de vie).
-expected=$(alerts_since "$start" | grep -vc '"category": "health"' || true)
+# Toutes les alertes du capteur depuis le début du scénario (alerts_since écarte
+# les signes de vie).
+expected=$(alerts_since "$start" | grep -c . || true)
 "$(dirname "$0")/../wazuh/check.sh" --since "$since" --expect "$expected"

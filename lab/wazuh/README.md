@@ -13,6 +13,12 @@ le fichier du capteur ; le relais les transmet au retour, dans l'ordre et sans d
 (il n'avance qu'après l'acquittement TCP de chaque ligne). Retard gardé au plus 10 Mio
 (`--max-backlog-bytes`) ; au-delà, les plus anciennes sont abandonnées et un avis
 `CHG-000` le signale. Suivre le relais : `docker compose -f lab/compose.yaml logs -f relais`.
+**Signe de vie** : le capteur écrit un CHG-000 toutes les 30 s (`--heartbeat=30`) ; le
+manager lance toutes les 30 s [`chergui-veille.sh`](chergui-veille.sh), qui mesure
+l'âge du dernier reçu : au-delà de 90 s, règle **100295** (niveau 12), au plus une fois
+toutes les 2 minutes. Elle couvre aussi bien un capteur arrêté qu'un relais ou un réseau
+coupé : dans tous les cas, le SIEM ne voit plus le capteur. Attendre une règle :
+`./lab/wazuh/wait-rule.sh 100295 2026-12-10T13:00:00Z 180`.
 Le syslog n'est **pas chiffré** : acceptable sur ce réseau Docker isolé, à chiffrer
 (TLS) en déploiement réel (modèle de menaces, TM-014).
 

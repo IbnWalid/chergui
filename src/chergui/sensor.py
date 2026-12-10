@@ -13,6 +13,7 @@ from typing import TextIO
 
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
+from chergui.alerts import HEALTH_RULE, Alert
 from chergui.decoder import FrameDecoder, to_record
 from chergui.engine import RuleEngine
 from chergui.sources import Flow
@@ -212,6 +213,34 @@ def run(
     return stats
 
 
+def heartbeat(now: datetime, started: datetime, interval_s: float, stats: SensorStats) -> Alert:
+    """Signe de vie du capteur (CHG-000, niveau 3, catégorie ``health``).
+
+    Son **absence** est le signal : la règle Wazuh de veille alerte quand aucun signe
+    de vie n'est arrivé depuis plusieurs intervalles (capteur arrêté, bloqué, ou
+    liaison d'alertes coupée). Il porte aussi un bilan pour suivre le capteur.
+    """
+    rule_id, rule_name = HEALTH_RULE
+    return Alert(
+        rule_id=rule_id,
+        rule_name=rule_name,
+        level=3,
+        description=f"Signe de vie du capteur (toutes les {interval_s:g} s)",
+        sysid=0,
+        compid=0,
+        timestamp=now,
+        evidence={
+            "event": "heartbeat",
+            "interval_s": interval_s,
+            "uptime_s": round((now - started).total_seconds()),
+            "messages": stats.messages,
+            "alerts": stats.alerts,
+            "bad_frames": stats.bad_frames,
+        },
+        category="health",
+    )
+
+
 def watch(
     chunks: Iterable[bytes],
     engine: RuleEngine,
@@ -219,23 +248,38 @@ def watch(
     clock: Callable[[], datetime] = utc_now,
     stats: SensorStats | None = None,
     dedup_window_s: float = 0.0,
+    heartbeat_s: float = 0.0,
 ) -> SensorStats:
     """Applique les règles et écrit une ligne JSON par alerte dans chaque sortie.
 
     À chaque message, et quand la source est inactive, le moteur reçoit aussi
-    l'heure (``engine.tick``) pour les règles qui agissent sur une absence.
+    l'heure (``engine.tick``) pour les règles qui agissent sur une absence. Avec
+    ``heartbeat_s`` > 0, un signe de vie (CHG-000) part au démarrage puis à chaque
+    intervalle ; il n'est pas compté dans ``stats.alerts``.
     """
     stats = stats if stats is not None else SensorStats()
     streams = list(outputs)
+
+    def emit(alert: Alert) -> None:
+        line = json.dumps(alert.to_dict(), ensure_ascii=False) + "\n"
+        for stream in streams:
+            stream.write(line)
+            stream.flush()
+
+    started = last_beat = None
     for item in iter_messages(chunks, clock, stats, dedup_window_s):
+        now = item.received_at
+        if heartbeat_s > 0 and (
+            last_beat is None or (now - last_beat).total_seconds() >= heartbeat_s
+        ):
+            started = started or now
+            last_beat = now
+            emit(heartbeat(now, started, heartbeat_s, stats))
         alerts = []
         if item.message is not None:
-            alerts += engine.process(item.message, item.received_at, item.repeat_of)
-        alerts += engine.tick(item.received_at)
+            alerts += engine.process(item.message, now, item.repeat_of)
+        alerts += engine.tick(now)
         for alert in alerts:
-            line = json.dumps(alert.to_dict(), ensure_ascii=False) + "\n"
-            for stream in streams:
-                stream.write(line)
-                stream.flush()
+            emit(alert)
             stats.alerts += 1
     return stats

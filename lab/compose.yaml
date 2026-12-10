@@ -73,6 +73,8 @@ services:
       - --drop-privileges=1001:1001
       - --config=/etc/chergui/fleet.yaml
       - --alerts-file=/var/log/chergui/alerts.json
+      # Signe de vie toutes les 30 s ; Wazuh alerte après 90 s sans (règle 100295).
+      - --heartbeat=30
     volumes:
       - ./fleet.yaml:/etc/chergui/fleet.yaml:ro
       - chergui-alerts:/var/log/chergui
@@ -198,6 +200,7 @@ services:
       - ./wazuh/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
       - ../wazuh/decoders/chergui_decoders.xml:/wazuh-config-mount/etc/decoders/chergui_decoders.xml:ro
       - ../wazuh/rules/chergui_rules.xml:/wazuh-config-mount/etc/rules/chergui_rules.xml:ro
+      - ./wazuh/chergui-veille.sh:/usr/local/bin/chergui-veille.sh:ro
     networks: [siem]
     deploy:
       resources:

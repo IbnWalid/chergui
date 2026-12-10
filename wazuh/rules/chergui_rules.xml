@@ -129,4 +129,40 @@
     <group>chergui_fleet_gnss,chergui_gnss,</group>
   </rule>
 
+  <!-- CHG-000 : santé du capteur lui-même (catégorie health, sysid 0). -->
+  <rule id="100290" level="3">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-000$</field>
+    <field name="evidence.event">^heartbeat$</field>
+    <description>Chergui : signe de vie du capteur</description>
+    <group>chergui_health,</group>
+  </rule>
+
+  <rule id="100291" level="10">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-000$</field>
+    <field name="evidence.event">^backlog_dropped$</field>
+    <description>Chergui : $(evidence.dropped) alerte(s) abandonnée(s) par le relais (retard au-delà de la taille maximale)</description>
+    <group>chergui_health,</group>
+  </rule>
+
+</group>
+
+<!--
+  Veille du capteur : son ABSENCE se constate côté SIEM. Le manager lance
+  lab/wazuh/chergui-veille.sh toutes les 30 s (localfile command, alias
+  chergui-veille) ; sa sortie arrive comme « ossec: output: 'chergui-veille': … »,
+  reconnue par la règle 530 de Wazuh. « silence » = aucun signe de vie (100290)
+  depuis plus de 90 s : capteur arrêté, bloqué, ou liaison d'alertes coupée.
+  ignore : au plus une alerte toutes les 2 minutes tant que le silence dure.
+-->
+<group name="chergui,ids,">
+
+  <rule id="100295" level="12" ignore="120">
+    <if_sid>530</if_sid>
+    <match>^ossec: output: 'chergui-veille': silence</match>
+    <description>Chergui : aucun signe de vie du capteur (capteur arrêté, bloqué ou liaison d'alertes coupée)</description>
+    <group>chergui_health,chergui_watchdog,</group>
+  </rule>
+
 </group>
