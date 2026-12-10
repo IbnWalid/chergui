@@ -8,6 +8,39 @@ Le détail tâche par tâche est dans [docs/JOURNAL.md](docs/JOURNAL.md).
 
 ## [Non publié]
 
+## [0.6.0] - 2026-12-10
+
+Résilience et Remote ID.
+
+### Ajouté
+- CHG-009 `link_lost` : un drone déclaré sans `HEARTBEAT` depuis 10 s (perte), puis son
+  retour. Le moteur reçoit l'heure même sans trafic (sources réseau, `tick`).
+- CHG-010 `radio_link` : liaison radio dégradée d'après `RADIO_STATUS` (marge de fondu,
+  erreurs de réception), seuils dans l'ADR-0011.
+- CHG-011 `remote_id` : position `OPEN_DRONE_ID_LOCATION` en désaccord avec la
+  télémétrie du même drone. Les drones du labo émettent leur Remote ID (`lab.parm`).
+- `chergui forward` (service `relais`) : alertes transmises à Wazuh en syslog TCP, avec
+  stockage sur disque et renvoi dans l'ordre, sans doublon, après une coupure ; taille
+  maximale du retard (ADR-0012).
+- Signe de vie du capteur (CHG-000, `--heartbeat`) et veille Wazuh qui alerte sur son
+  absence (règle 100295).
+- Scénarios 9 (coupure de la liaison d'alertes), 10 (capteur arrêté), 11 (liaison perdue) ;
+  `lab/wazuh/wait-rule.sh`.
+- Modèle de menaces : TM-014 (liaison d'alertes, syslog non chiffré), TM-015 (Remote ID),
+  TM-016 (liaison des drones).
+
+### Modifié
+- Wazuh ne lit plus le fichier d'alertes : il reçoit le syslog du relais (réseau `siem`
+  à sous-réseau fixe 172.29.0.0/24). Après mise à jour : `./lab/wazuh/down.sh` puis
+  `./lab/wazuh/up.sh` (le réseau `siem` est recréé).
+- `rule.category` peut valoir `health` (CHG-000) ; les signes de vie ne comptent pas dans
+  les bilans.
+- Plafond de la démo : 50 alertes (11 scénarios).
+
+### Corrigé
+- Les alertes écrites pendant un arrêt du manager Wazuh n'étaient pas toutes indexées :
+  le relais les renvoie.
+
 ## [0.5.2] - 2026-12-10
 
 ### Corrigé

@@ -1,6 +1,6 @@
 [project]
 name = "chergui"
-version = "0.5.2"
+version = "0.6.0"
 description = "Capteur passif de détection d'intrusions pour flottes de drones MAVLink (PX4 / ArduPilot)"
 readme = "README.md"
 license = "Apache-2.0"
