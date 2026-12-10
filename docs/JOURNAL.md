@@ -713,3 +713,19 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   station sol ignorée, options, inactivité de bout en bout par `watch`, tick limité).
 - **À relire** : muette en analyse de fichier (pas d'horloge de capture) ; la règle
   Wazuh et le scénario de démo viennent avec la tâche « Wazuh, démo ».
+
+## 2026-12-10 — v0.6 : CHG-010 « qualité de liaison dégradée »
+
+- **Fait** : règle sur `RADIO_STATUS` : marge de fondu de l'extrémité la plus faible
+  (< 10 dB) et taux d'erreurs de réception (> 30/min sur 30 s), durables 10 s ; une
+  alerte par épisode et par contrôle, niveau 6. ADR-0011.
+- **Sources** : définition MAVLink du message (unités propres à l'appareil, 255 = inconnu,
+  compteur depuis le démarrage) ; documentation ArduPilot SiK (marge = (rssi − noise) / 2
+  en dB, 6 dB par doublement de portée). **Aucun seuil recommandé n'existe** dans ces
+  sources : 10 dB et 30/min sont des choix argumentés dans l'ADR, à étalonner en vol.
+- **Tests** : 11, sur des trames fabriquées en mémoire (le simulateur n'a pas de radio ;
+  rien n'est émis sur le réseau du labo) : marge, extrémité la plus faible, fondu bref,
+  rafale d'erreurs, erreurs isolées, redémarrage de la radio, tour du compteur 16 bits,
+  valeurs inconnues, options.
+- **À relire** : l'identité de la radio (sysid/compid) que SiK utilise n'a pas pu être
+  confirmée par une source (README SiK introuvable) ; la règle ne la suppose pas.

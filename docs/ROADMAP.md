@@ -68,7 +68,7 @@
 ## En cours — v0.6 : résilience et Remote ID
 
 - [x] CHG-009 « liaison perdue » : un drone de la liste blanche sans HEARTBEAT depuis N secondes (configurable). Une alerte de perte, puis une alerte de retour.
-- [ ] CHG-010 « qualité de liaison dégradée » à partir de RADIO_STATUS (RSSI, bruit, erreurs), seuils justifiés dans une ADR. Tests sur trames fabriquées dans les tests unitaires, jamais émises sur le réseau du labo.
+- [x] CHG-010 « qualité de liaison dégradée » à partir de RADIO_STATUS (RSSI, bruit, erreurs), seuils justifiés dans une ADR. Tests sur trames fabriquées dans les tests unitaires, jamais émises sur le réseau du labo.
 - [ ] Stockage et renvoi : si le SIEM est injoignable, les alertes sont gardées sur disque (taille maximale configurable) et renvoyées dans l'ordre, sans doublon. Scénario de démo : couper le réseau capteur → Wazuh, puis vérifier que toutes les alertes arrivent.
 - [ ] Signe de vie du capteur : un battement régulier, et une règle Wazuh qui alerte en son absence. Scénario : arrêter le capteur.
 - [ ] CHG-011 « incohérence Remote ID » : position annoncée par OPEN_DRONE_ID_LOCATION comparée à la position de télémétrie du même drone. Vérifier si ArduPilot SITL peut émettre ces messages (option opendroneid) ; sinon, tests sur trames fabriquées seulement.

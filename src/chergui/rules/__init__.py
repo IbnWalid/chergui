@@ -12,6 +12,7 @@ from chergui.rules.fleet_gnss import FleetGnss
 from chergui.rules.gps_jump import GpsJump
 from chergui.rules.internal_consistency import InternalConsistency
 from chergui.rules.link_lost import LinkLost
+from chergui.rules.radio_link import RadioLink
 from chergui.rules.replay import Replay
 from chergui.rules.unknown_emitter import UnknownEmitter
 from chergui.rules.unsigned_command import UnsignedCommand
@@ -27,6 +28,7 @@ RULES: dict[str, type[Rule]] = {
     InternalConsistency.name: InternalConsistency,
     FleetGnss.name: FleetGnss,
     LinkLost.name: LinkLost,
+    RadioLink.name: RadioLink,
 }
 
 
