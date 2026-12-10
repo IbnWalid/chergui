@@ -37,6 +37,12 @@ from typing import TextIO
 
 DEFAULT_MAX_BACKLOG_BYTES = 10 * 1024 * 1024
 BATCH_BYTES = 64 * 1024
+# Lecture par morceaux du retard à abandonner : la mémoire reste bornée quelle que
+# soit la taille du fichier (conteneur du relais limité à 128 Mio).
+CHUNK_BYTES = 1024 * 1024
+# Une alerte fait quelques centaines d'octets ; au-delà, la ligne est abandonnée
+# (comptée et signalée) plutôt que de bloquer le relais.
+MAX_LINE_BYTES = 1024 * 1024
 ACK_TIMEOUT_S = 10.0
 POLL_S = 0.5
 MAX_BACKOFF_S = 30.0
@@ -116,7 +122,7 @@ def notice(dropped: int, now: datetime) -> bytes:
         "format_version": 1,
         "rule": {"id": "CHG-000", "name": "sensor_health", "level": 10, "category": "health"},
         "description": (
-            f"Relais : {dropped} alerte(s) abandonnée(s), retard au-delà de la taille maximale"
+            f"Relais : {dropped} alerte(s) abandonnée(s), retard trop grand ou ligne trop longue"
         ),
         "sysid": 0,
         "compid": 0,
@@ -186,13 +192,42 @@ class Forwarder:
                 self.state.save(self.state_path)
             self._enforce_max_backlog(handle, stat.st_size)
             handle.seek(self.state.offset)
-            data = handle.read(BATCH_BYTES)
-        lines = data.splitlines(keepends=True)
-        if lines and not lines[-1].endswith(b"\n"):
-            lines.pop()  # ligne en cours d'écriture par le capteur : au prochain tour
-        if not lines and len(data) == BATCH_BYTES:
-            raise ValueError(f"ligne de plus de {BATCH_BYTES} octets dans {self.source}")
+            lines: list[bytes] = []
+            total = 0
+            while total < BATCH_BYTES:
+                line = handle.readline(MAX_LINE_BYTES + 1)
+                if line.endswith(b"\n"):
+                    lines.append(line)
+                    total += len(line)
+                    continue
+                if len(line) > MAX_LINE_BYTES and not lines and self._drop_oversized(handle):
+                    handle.seek(self.state.offset)  # ligne abandonnée : on lit la suite
+                    continue
+                break  # fin du fichier, ligne en cours d'écriture, ou trop longue plus loin
         return lines
+
+    def _drop_oversized(self, handle) -> bool:
+        """Abandonne la ligne trop longue en tête du retard (jusqu'à sa fin).
+
+        Renvoie ``False`` si sa fin n'est pas encore écrite : on attendra.
+        """
+        handle.seek(self.state.offset)
+        pos = self.state.offset
+        while chunk := handle.read(CHUNK_BYTES):
+            end = chunk.find(b"\n")
+            if end >= 0:
+                self._drop(pos + end + 1 - self.state.offset, 1, "ligne trop longue")
+                return True
+            pos += len(chunk)
+        return False
+
+    def _drop(self, size: int, count: int, why: str) -> None:
+        """Avance la position de ``size`` octets (``count`` lignes abandonnées), le signale."""
+        self.state.offset += size
+        self.state.dropped += count
+        self._pending_notice += count
+        self.state.save(self.state_path)
+        print(f"chergui forward : {count} alerte(s) abandonnée(s) ({why})", file=self.log)
 
     def _enforce_max_backlog(self, handle, size: int) -> None:
         """Abandonne les lignes les plus anciennes si le retard dépasse la taille maximale."""
@@ -200,18 +235,18 @@ class Forwarder:
             return
         keep_from = size - self.max_backlog_bytes
         handle.seek(self.state.offset)
-        skipped = handle.read(keep_from - self.state.offset)
-        cut = skipped.rfind(b"\n") + 1  # au début d'une ligne
-        dropped = skipped[:cut].count(b"\n")
-        if dropped == 0:
-            return
-        self.state.offset += cut
-        self.state.dropped += dropped
-        self._pending_notice += dropped
-        self.state.save(self.state_path)
-        print(
-            f"chergui forward : {dropped} alerte(s) abandonnée(s) (taille maximale)", file=self.log
-        )
+        pos, cut, dropped = self.state.offset, self.state.offset, 0
+        while pos < keep_from:  # par morceaux : mémoire bornée
+            chunk = handle.read(min(CHUNK_BYTES, keep_from - pos))
+            if not chunk:
+                break
+            newlines = chunk.count(b"\n")
+            if newlines:
+                dropped += newlines
+                cut = pos + chunk.rfind(b"\n") + 1  # au début d'une ligne
+            pos += len(chunk)
+        if dropped:
+            self._drop(cut - self.state.offset, dropped, "taille maximale")
 
     # --- liaison avec le SIEM --------------------------------------------------
 

@@ -32,6 +32,9 @@ renvoyer dans l'ordre, sans doublon.
 4. **Taille maximale** (`--max-backlog-bytes`, 10 Mio dans le labo) : si le retard la
    dépasse, les plus anciennes lignes sont abandonnées, comptées dans l'état, et un
    avis `CHG-000` (santé du capteur) part en premier au retour de la liaison.
+   Le retard abandonné est parcouru par morceaux de 1 Mio : la mémoire du relais reste
+   bornée quelle que soit la durée de la coupure. Une ligne de plus de 1 Mio (aucune
+   alerte n'en approche) est abandonnée de même, au lieu de bloquer le relais.
 5. Premier démarrage sans état : le relais part de la **fin** du fichier (comme
    `tail -F`, et comme l'ancien `localfile`) ; `--from-start` pour tout transmettre.
    Fichier remplacé (rotation) ou tronqué : relu depuis son début.

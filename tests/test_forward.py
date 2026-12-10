@@ -265,3 +265,49 @@ def test_abandoned_connection_is_reset_so_no_orphan_copy_arrives(tmp_path, siem,
         forwarder.step()
     assert (1, 0) in lingers
     assert State.load(tmp_path / "state.json").offset == 0
+
+
+def test_max_backlog_is_enforced_without_reading_it_all_at_once(tmp_path, siem, monkeypatch):
+    """Retard énorme (coupure longue + rafale) : l'abandon se fait par morceaux,
+    sans charger en mémoire toute la partie abandonnée (conteneur limité à 128 Mio)."""
+    import chergui.forward as forward
+
+    path = tmp_path / "alerts.json"
+    path.write_bytes(b"".join(alert(i) for i in range(2000)))
+    size = len(alert(0))
+    reads = []
+    real_open = forward.Path.open
+
+    def spy_open(self, *args, **kwargs):
+        handle = real_open(self, *args, **kwargs)
+        if self == path:
+            real_read = handle.read
+            handle.read = lambda n=-1: reads.append(n) or real_read(n)
+        return handle
+
+    monkeypatch.setattr(forward, "CHUNK_BYTES", 4096)
+    monkeypatch.setattr(forward.Path, "open", spy_open)
+    forwarder = make(tmp_path, siem.port, max_backlog_bytes=5 * size)
+    forwarder.step()
+    assert State.load(tmp_path / "state.json").dropped == 1995
+    assert max(n for n in reads if n is not None) <= max(4096, forward.BATCH_BYTES)
+    wait_for(lambda: len(siem.lines) == 6)
+    assert [r["n"] for r in siem.records()[1:]] == [1995, 1996, 1997, 1998, 1999]
+
+
+def test_oversized_line_is_dropped_and_reported_not_fatal(tmp_path, siem, monkeypatch):
+    """Une ligne plus longue que la taille maximale d'une ligne ne doit pas arrêter le
+    relais pour toujours : elle est abandonnée, comptée et signalée, la suite passe."""
+    import chergui.forward as forward
+
+    monkeypatch.setattr(forward, "MAX_LINE_BYTES", 1024)
+    path = tmp_path / "alerts.json"
+    path.write_bytes(alert(0) + b"x" * 5000 + b"\n" + alert(2))
+    forwarder = make(tmp_path, siem.port)
+    for _ in range(3):
+        forwarder.step()
+    wait_for(lambda: len(siem.lines) == 3)
+    records = siem.records()
+    assert [r.get("n") for r in records if "n" in r] == [0, 2]
+    assert any(r["rule"]["id"] == "CHG-000" for r in records)
+    assert State.load(tmp_path / "state.json").dropped == 1

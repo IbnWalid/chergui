@@ -814,3 +814,19 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   de la démo relevé de 40 à 50 alertes : 3 scénarios de plus, dont la relance du
   capteur (une CHG-005 de posture par liaison, comme à tout démarrage).
 - **README** : état v0.6, 11 règles + CHG-000, scénarios 9 à 11, architecture avec relais.
+
+## 2026-12-10 — v0.6 : revue du relais (deux défauts corrigés)
+
+- **Revue de code** du diff v0.6 (étape code-reviewer). Deux défauts confirmés dans
+  `chergui forward`, sur des chemins d'erreur que les démos n'empruntent pas :
+  1. l'abandon du retard au-delà de la taille maximale lisait **d'un coup** toute la
+     partie abandonnée : après une longue coupure et une rafale, des centaines de Mio
+     dans un conteneur limité à 128 Mio → relais tué, relancé, tué… plus d'alertes ;
+  2. une ligne de plus de 64 Kio levait une erreur non rattrapée → relais arrêté à
+     chaque relance, toutes les alertes bloquées.
+- **Corrigé** (tests d'abord, qui échouaient) : parcours par morceaux de 1 Mio,
+  lecture ligne à ligne ; une ligne de plus de 1 Mio est abandonnée, comptée et
+  signalée (CHG-000) comme le retard. 2 tests de plus (15 pour le relais).
+- **Relu sans défaut retenu** : horloge sans trafic (sources, `tick`), CHG-009 à 011,
+  signe de vie, scripts de scénarios. Point connu : en analyse d'un très gros fichier
+  (> 60 s de lecture), CHG-009 mesure l'heure de lecture, pas celle de capture.

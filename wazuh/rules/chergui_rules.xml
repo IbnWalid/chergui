@@ -174,7 +174,7 @@
     <if_sid>100200</if_sid>
     <field name="rule.id">^CHG-000$</field>
     <field name="evidence.event">^backlog_dropped$</field>
-    <description>Chergui : $(evidence.dropped) alerte(s) abandonnée(s) par le relais (retard au-delà de la taille maximale)</description>
+    <description>Chergui : $(evidence.dropped) alerte(s) abandonnée(s) par le relais (retard au-delà de la taille maximale, ou ligne trop longue)</description>
     <group>chergui_health,</group>
   </rule>
 
