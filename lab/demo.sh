@@ -100,11 +100,9 @@ if ((total >= MAX_DEMO_TOTAL)); then
 else
     echo "  ✔ moins de $MAX_DEMO_TOTAL alertes pour la démo complète"
 fi
-echo "  Note : des CHG-006 « reçue à nouveau à l'identique 0.00 s plus tard » peuvent"
-echo "  apparaître quand des liaisons s'ouvrent ou se ferment au routeur (scénario 1 : 4e drone"
-echo "  au sysid 2 ; fin des scénarios 4 à 8 : stations sol du banc ; scénario 11 : drone 3"
-echo "  arrêté puis relancé). La même trame passe deux"
-echo "  fois par le même chemin ; cause (routeur ou capture) à établir (docs/JOURNAL.md)."
+echo "  Note : une CHG-006 « à l'identique » de plus est possible au scénario 1 (deux drones"
+echo "  sous le même sysid émettent parfois la même trame), ou si le capteur a perdu des"
+echo "  paquets pendant une rafale (docs/JOURNAL.md, v0.6.1)."
 
 if [[ -n $("${COMPOSE[@]}" --profile wazuh ps -q --status running wazuh.manager 2>/dev/null) ]]; then
     title "Wazuh (alertes de cette démo uniquement)"
