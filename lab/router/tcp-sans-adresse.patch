@@ -1,0 +1,33 @@
+Correctif local de mavlink-router v4 (TcpEndpoint::write_msg).
+Le serveur TCP écoute en IPv6 mais range l'adresse du client dans une structure IPv4 :
+elle est tronquée, puis passée à sendto(). Sur une connexion TCP cette adresse est
+inutile ; AppArmor (Ubuntu 24.04) la vérifie quand même et refuse l'envoi (EINVAL).
+--- a/src/endpoint.cpp
++++ b/src/endpoint.cpp
+@@ -1684,9 +1684,6 @@
+
+ int TcpEndpoint::write_msg(const struct buffer *pbuf)
+ {
+-    struct sockaddr *sock;
+-    socklen_t addrlen;
+-
+     if (fd < 0) {
+         // skip this endpoint if not connected (e.g. during reconnect)
+         return 0;
+@@ -1697,15 +1694,7 @@
+         ;
+     }
+
+-    if (this->is_ipv6) {
+-        sock = (struct sockaddr *)&sockaddr6;
+-        addrlen = sizeof(sockaddr6);
+-    } else {
+-        sock = (struct sockaddr *)&sockaddr;
+-        addrlen = sizeof(sockaddr);
+-    }
+-
+-    ssize_t r = ::sendto(fd, pbuf->data, pbuf->len, 0, sock, addrlen);
++    ssize_t r = ::send(fd, pbuf->data, pbuf->len, 0);
+     if (r == -1) {
+         if (errno != EAGAIN && errno != ECONNREFUSED) {
+             log_error("TCP %s: Error sending tcp packet (%m)", _name.c_str());

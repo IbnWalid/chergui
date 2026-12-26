@@ -13,6 +13,9 @@ RUN git clone --depth 1 --branch "${ROUTER_TAG}" --recurse-submodules \
         --shallow-submodules https://github.com/mavlink-router/mavlink-router.git \
     && test "$(git -C mavlink-router rev-parse HEAD)" = "${ROUTER_SHA}"
 WORKDIR /src/mavlink-router
+# Sans lui, aucun client TCP ne reçoit rien sous Ubuntu 24.04 (raison dans le fichier).
+COPY tcp-sans-adresse.patch /tmp/
+RUN git apply /tmp/tcp-sans-adresse.patch
 RUN meson setup build . -Dsystemdsystemunitdir=/tmp && ninja -C build
 
 FROM debian:bookworm-slim

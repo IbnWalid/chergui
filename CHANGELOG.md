@@ -25,6 +25,9 @@ Angles morts : ce qu'un émetteur hostile pouvait cacher au capteur (ADR-0013).
   véhicules attendent la signature, et non un seul.
 - `lab/wazuh/init.sh` : l'indexeur et le tableau de bord ne démarraient pas si l'uid de
   l'utilisateur n'était pas 1000 (clés illisibles par les conteneurs).
+- Labo sous Ubuntu 24.04 : le routeur n'envoyait rien à ses clients TCP (AppArmor refuse
+  l'adresse tronquée que mavlink-router passe à `sendto`) ; correctif appliqué à la
+  construction (`lab/router/tcp-sans-adresse.patch`).
 - Un balayage d'identifiants produisait une alerte par identifiant (65 279 mesurées).
   Plafond de 50 alertes par règle et par période, puis une synthèse.
 - Les paquets IPv4 fragmentés étaient ignorés par la source `capture:` ; ils sont recollés.
