@@ -174,7 +174,7 @@ class StreamDecoder:
         key = flow or getattr(chunk, "peer", None)
         stream = self._streams.get(key)
         if stream is None:
-            stream = self._streams[key] = _Stream(FrameDecoder())
+            stream = self._streams[key] = _Stream(FrameDecoder(datagrams=key is not None))
             if len(self._streams) > MAX_STREAMS:
                 old_key, old = self._streams.popitem(last=False)
                 yield old.decoder.flush(), _as_flow(old_key)
@@ -212,7 +212,7 @@ def _as_flow(key: object) -> Flow | None:
 
 def _self_contained(chunk: bytes) -> bool:
     """Indique si un datagramme ne contient que des trames entières et valides."""
-    decoder = FrameDecoder()
+    decoder = FrameDecoder(datagrams=True)
     return bool(decoder.feed(chunk)) and not decoder.pending and not decoder.bad_frames
 
 

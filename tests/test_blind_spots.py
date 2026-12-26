@@ -270,3 +270,56 @@ def test_reassembler_survives_garbage():
         reassembler.add(whole[:length], 0.0)
         reassembler.add(b"\x40" + whole[1:length], 0.0)
         reassembler.add(b"\x4f" + whole[1:length], 0.0)
+
+
+# --- défauts trouvés à la relecture du correctif -------------------------------------
+
+
+def _with_signature_tail(frame: bytes, tail: bytes) -> bytes:
+    """Remplace la fin du bloc de signature (invérifiable) par des octets choisis."""
+    return frame[: -len(tail)] + tail
+
+
+@pytest.mark.parametrize("marker", [0xFD, 0xFE])
+def test_marker_in_signature_does_not_turn_copy_into_replay(marker):
+    """Un 0xFD ou 0xFE dans une signature ne retarde pas la trame : pas de fausse CHG-006.
+
+    Retenue sur le chemin drone → routeur, elle sortait après sa propre recopie.
+    """
+    original = pack(heartbeat_message(), 1, 1, seq=1, signed=True)
+    signed = _with_signature_tail(original, bytes([marker, 1, 2]))
+    to_station = ((ROUTER[0], 14555), STATION)
+    chunks = [
+        Datagram(signed, (DRONE, ROUTER)),
+        Datagram(signed, to_station),
+        Datagram(pack(heartbeat_message(), 2, 1, seq=1), to_station),  # le routeur parle plus
+        Datagram(pack(heartbeat_message(), 1, 1, seq=2), (DRONE, ROUTER)),
+    ]
+    found, stats = alerts(chunks)
+    assert "CHG-006" not in rule_ids(found)
+    assert (stats.expected_copies, stats.abnormal_repeats) == (1, 0)
+
+
+def _unknown_frame(sysid: int, seq: int = 0) -> bytes:
+    """Trame MAVLink 2 au numéro de message hors dialecte (CRC invérifiable)."""
+    return bytes([0xFD, 4, 0, 0, seq, sysid, 1, 0x40, 0xE2, 0x01, 1, 2, 3, 4, 0x11, 0x22])
+
+
+def test_unknown_message_alone_in_its_datagram_is_kept():
+    """Un émetteur inconnu qui n'envoie que des messages hors dialecte reste visible."""
+    flow = (STRANGER, ROUTER)
+    chunks = [
+        Datagram(_unknown_frame(77), flow),
+        Datagram(pack(heartbeat_message(), 1, 1), flow),
+    ]
+    seen = [r.message.get_srcSystem() for r in iter_messages(chunks, lambda: FIXED_TIME)]
+    assert seen == [77, 1]
+
+
+def test_forged_signature_on_broadcast_is_seen_if_one_vehicle_does_not_sign():
+    """En diffusion, le drone qui n'attend pas la signature exécute la commande : alerte."""
+    message = mavlink.MAVLink_command_long_message(0, 0, 400, 0, 1, 0, 0, 0, 0, 0, 0)
+    frame = _with_signature_tail(pack(message, 255, 190, signed=True), bytes(6))
+    found, _ = alerts([frame], fleet(signing=True))  # d1 signe, d2 non
+    (alert,) = [a for a in found if a["rule"]["id"] == "CHG-003"]
+    assert (alert["rule"]["level"], alert["evidence"]["signature"]) == (8, "unexpected")

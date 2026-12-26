@@ -18,6 +18,13 @@ Angles morts : ce qu'un émetteur hostile pouvait cacher au capteur (ADR-0013).
 - Un seul décodeur servait à toutes les liaisons : un datagramme tronqué retardait les
   trames des autres émetteurs et faisait passer les recopies du routeur pour des
   rejeux (fausses CHG-006 à 0,00 s). Chaque liaison a maintenant le sien.
+- Une trame signée dont la signature contient 0xFD ou 0xFE sortait après sa recopie par
+  le routeur (fausse CHG-006), et un message hors dialecte seul dans son datagramme
+  était perdu : une trame qui finit avec son datagramme est maintenant décodée aussitôt.
+- Commande en diffusion avec un bloc de signature : CHG-003 ne se tait que si **tous** les
+  véhicules attendent la signature, et non un seul.
+- `lab/wazuh/init.sh` : l'indexeur et le tableau de bord ne démarraient pas si l'uid de
+  l'utilisateur n'était pas 1000 (clés illisibles par les conteneurs).
 - Un balayage d'identifiants produisait une alerte par identifiant (65 279 mesurées).
   Plafond de 50 alertes par règle et par période, puis une synthèse.
 - Les paquets IPv4 fragmentés étaient ignorés par la source `capture:` ; ils sont recollés.

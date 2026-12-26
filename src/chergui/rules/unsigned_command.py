@@ -74,7 +74,7 @@ class UnsignedCommand(Rule):
         target = getattr(message, "target_system", getattr(message, "target", None))
         if target in self.fleet.ground_station_sysids:
             return []  # réponse d'un drone à une station sol, pas une commande
-        expected = self._signing_expected(target)
+        expected = self._signing_expected(target, obs.signature_present)
         if obs.signature_present and expected:
             return []
         # Bloc de signature que rien n'annonce : 13 octets quelconques suffisent à le
@@ -113,10 +113,16 @@ class UnsignedCommand(Rule):
         level = LEVEL_BY_CONTEXT[(level_name, expected)]
         return [self.alert(obs, description, evidence, dedup_key=dedup, level=level)]
 
-    def _signing_expected(self, target: int | None) -> bool:
-        """Signature attendue pour la cible ; en diffusion, si un véhicule l'attend."""
+    def _signing_expected(self, target: int | None, signed: bool) -> bool:
+        """Signature attendue pour la cible.
+
+        En diffusion : sans signature, il suffit qu'un véhicule l'attende (alerte plus
+        grave) ; avec un bloc de signature, il faut que **tous** l'attendent, car un seul
+        véhicule qui ne la vérifie pas exécuterait une commande forgée.
+        """
         if target == 0:
-            return any(e.signing_expected for e in self.fleet.emitters if e.role == "vehicle")
+            waiting = [e.signing_expected for e in self.fleet.emitters if e.role == "vehicle"]
+            return bool(waiting) and (all(waiting) if signed else any(waiting))
         return self.fleet.signing_expected(target)
 
 
