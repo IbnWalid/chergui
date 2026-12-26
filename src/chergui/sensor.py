@@ -132,6 +132,90 @@ class Deduplicator:
             del self._seen[oldest_frame]
 
 
+MAX_STREAMS = 256  # liaisons décodées en parallèle : mémoire bornée
+PARTIAL_MAX_S = 1.0  # au-delà, le reste d'une trame incomplète n'arrivera plus
+
+
+@dataclass
+class _Stream:
+    """Décodeur d'une liaison, et heure depuis laquelle une trame y est incomplète."""
+
+    decoder: FrameDecoder
+    partial_since: datetime | None = None
+
+
+class StreamDecoder:
+    """Décode chaque liaison séparément (v0.6.1).
+
+    Un décodeur commun à toute la capture mélangeait les liaisons : un datagramme
+    contenant une amorce tronquée retenait les trames suivantes, venues d'**autres**
+    émetteurs. Elles sortaient en retard, avec le chemin d'un autre datagramme, et le
+    dédoublonnage prenait alors les recopies du routeur pour des rejeux.
+
+    Une trame coupée entre deux datagrammes d'une même liaison reste reconstituée.
+    Une amorce sans suite est abandonnée dès qu'un datagramme se suffit à lui-même, ou
+    au bout de ``PARTIAL_MAX_S`` ; les trames qu'elle recouvrait sont retrouvées.
+    Les sources sans chemin ni émetteur (TCP, fichier) sont un flux d'octets unique.
+    """
+
+    def __init__(self) -> None:
+        """Prépare une table de décodeurs vide."""
+        self._streams: OrderedDict[object, _Stream] = OrderedDict()
+        self._closed_bad_frames = 0
+
+    @property
+    def bad_frames(self) -> int:
+        """Total des fausses amorces écartées, toutes liaisons confondues."""
+        return self._closed_bad_frames + sum(s.decoder.bad_frames for s in self._streams.values())
+
+    def feed(self, chunk: bytes, now: datetime) -> Iterator[tuple[list, Flow | None]]:
+        """Décode un bloc ; produit des couples ``(messages, chemin)``."""
+        flow = getattr(chunk, "flow", None)
+        key = flow or getattr(chunk, "peer", None)
+        stream = self._streams.get(key)
+        if stream is None:
+            stream = self._streams[key] = _Stream(FrameDecoder())
+            if len(self._streams) > MAX_STREAMS:
+                old_key, old = self._streams.popitem(last=False)
+                yield old.decoder.flush(), _as_flow(old_key)
+                self._closed_bad_frames += old.decoder.bad_frames
+        self._streams.move_to_end(key)
+        if key is not None and stream.decoder.pending and _self_contained(chunk):
+            # Vider AVANT d'ajouter le bloc : sinon l'amorce pourrait en prendre le début.
+            yield stream.decoder.flush(), flow
+        was_partial = stream.decoder.pending
+        yield stream.decoder.feed(chunk), flow
+        if not stream.decoder.pending:
+            stream.partial_since = None
+        elif not was_partial or stream.partial_since is None:
+            stream.partial_since = now
+
+    def expire(self, now: datetime) -> Iterator[tuple[list, Flow | None]]:
+        """Vide les liaisons dont une trame reste incomplète depuis trop longtemps."""
+        for key, stream in self._streams.items():
+            since = stream.partial_since
+            if key is None or since is None or (now - since).total_seconds() < PARTIAL_MAX_S:
+                continue
+            stream.partial_since = None
+            yield stream.decoder.flush(), _as_flow(key)
+
+    def flush(self) -> Iterator[tuple[list, Flow | None]]:
+        """Vide toutes les liaisons (fin de la source)."""
+        for key, stream in self._streams.items():
+            yield stream.decoder.flush(), _as_flow(key)
+
+
+def _as_flow(key: object) -> Flow | None:
+    """Chemin correspondant à une clé de liaison, ou ``None`` si ce n'en est pas un."""
+    return key if isinstance(key, tuple) and isinstance(key[0], tuple) else None
+
+
+def _self_contained(chunk: bytes) -> bool:
+    """Indique si un datagramme ne contient que des trames entières et valides."""
+    decoder = FrameDecoder()
+    return bool(decoder.feed(chunk)) and not decoder.pending and not decoder.bad_frames
+
+
 @dataclass(frozen=True)
 class Received:
     """Un message reçu, avec son heure de réception.
@@ -161,7 +245,8 @@ def iter_messages(
     > 0, les recopies attendues sont écartées ; les répétitions anormales sont
     produites, marquées (``repeat_of``), pour que la règle de rejeu les examine.
     """
-    decoder = FrameDecoder()
+    decoder = StreamDecoder()
+    last_expiry: datetime | None = None
     stats = stats if stats is not None else SensorStats()
     dedup = Deduplicator(dedup_window_s) if dedup_window_s > 0 else None
 
@@ -183,12 +268,20 @@ def iter_messages(
 
     for chunk in chunks:
         received_at = clock()
+        if last_expiry is None or (received_at - last_expiry).total_seconds() >= PARTIAL_MAX_S:
+            last_expiry = received_at
+            for messages, flow in decoder.expire(received_at):
+                yield from accept(messages, received_at, flow)
         if not chunk:  # inactivité de la source
+            stats.bad_frames = decoder.bad_frames
             yield Received(None, received_at)
             continue
-        yield from accept(decoder.feed(chunk), received_at, getattr(chunk, "flow", None))
+        for messages, flow in decoder.feed(chunk, received_at):
+            yield from accept(messages, received_at, flow)
         stats.bad_frames = decoder.bad_frames
-    yield from accept(decoder.flush(), clock(), None)
+    received_at = clock()
+    for messages, flow in decoder.flush():
+        yield from accept(messages, received_at, flow)
     stats.bad_frames = decoder.bad_frames
 
 

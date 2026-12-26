@@ -840,3 +840,11 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   retour ; scénario 11 : perte puis retour de la liaison. Deux démos de répétition avant
   les derniers correctifs du relais : mêmes résultats.
 - 481 tests, pre-commit, `wazuh/tests/run.sh` 21/21. Tag local v0.6.0, rien de poussé.
+
+## 2026-12-26 — v0.6.1 : angles morts
+
+- Revue du code de la v0.6.0 : cinq défauts reproduits en mémoire, corrigés, testés
+  (ADR-0013, TM-017). `tests/test_blind_spots.py` les reproduit sur la v0.6.0.
+- Piste pour les CHG-006 « 0,00 s » inexpliquées : une amorce tronquée suffit à les
+  produire dans la v0.6.0. À confirmer dans le labo.
+- Reste à faire avant le tag : deux démos complètes et `wazuh/tests/run.sh`.

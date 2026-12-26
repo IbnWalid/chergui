@@ -55,6 +55,11 @@ class FrameDecoder:
         # Nombre de fausses amorces ou trames corrompues écartées.
         self.bad_frames = 0
 
+    @property
+    def pending(self) -> bool:
+        """Indique si des octets attendent la suite d'une trame."""
+        return bool(self._buffer)
+
     def feed(self, data: bytes) -> list[mavlink.MAVLink_message]:
         """Ajoute des octets reçus et renvoie les messages complets et valides.
 

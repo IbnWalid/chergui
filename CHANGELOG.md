@@ -8,6 +8,22 @@ Le détail tâche par tâche est dans [docs/JOURNAL.md](docs/JOURNAL.md).
 
 ## [Non publié]
 
+## [0.6.1] - 2026-12-26
+
+Angles morts : ce qu'un émetteur hostile pouvait cacher au capteur (ADR-0013).
+
+### Corrigé
+- CHG-003 se taisait devant n'importe quel bloc de signature, même forgé. Il ne se
+  tait plus que si la cible attend la signature (`evidence.signature`).
+- Un seul décodeur servait à toutes les liaisons : un datagramme tronqué retardait les
+  trames des autres émetteurs et faisait passer les recopies du routeur pour des
+  rejeux (fausses CHG-006 à 0,00 s). Chaque liaison a maintenant le sien.
+- Un balayage d'identifiants produisait une alerte par identifiant (65 279 mesurées).
+  Plafond de 50 alertes par règle et par période, puis une synthèse.
+- Les paquets IPv4 fragmentés étaient ignorés par la source `capture:` ; ils sont recollés.
+- Une seule trame signée datée du futur faisait passer toutes les suivantes pour des
+  rejeux (CHG-006) ; elle est signalée et n'est plus prise comme référence.
+
 ## [0.6.0] - 2026-12-10
 
 Résilience et Remote ID.
@@ -147,7 +163,9 @@ Phase 1 : socle.
 - Capteur v0 : écoute MAVLink passive (UDP, TCP, fichier), décodeur résistant,
   sortie JSON ; ADR et modèle de menaces.
 
-[Non publié]: https://github.com/IbnWalid/chergui/compare/v0.5.0...HEAD
+[Non publié]: https://github.com/IbnWalid/chergui/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/IbnWalid/chergui/releases/tag/v0.6.1
+[0.6.0]: https://github.com/IbnWalid/chergui/releases/tag/v0.6.0
 [0.5.2]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.2
 [0.5.1]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.1
 [0.5.0]: https://github.com/IbnWalid/chergui/releases/tag/v0.5.0

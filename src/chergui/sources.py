@@ -22,6 +22,7 @@ pas les commandes ; une sonde sur le segment réseau les voit (voir ADR-0005).
 import socket
 import struct
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -79,6 +80,9 @@ class Datagram(bytes):
     """
 
     flow: Flow | None = None
+    # Émetteur réseau du bloc, quand le chemin complet est inconnu (source « udp ») :
+    # sépare les flux au décodage, sans rien changer au dédoublonnage.
+    peer: Endpoint | None = None
 
     def __new__(cls, data: bytes, flow: Flow | None = None) -> "Datagram":
         """Crée le bloc et lui attache son chemin."""
@@ -113,7 +117,7 @@ def udp_payload(packet: bytes, ports: frozenset[int]) -> Datagram | None:
     total_len = struct.unpack_from("!H", packet, 2)[0]
     flags_fragment = struct.unpack_from("!H", packet, 6)[0]
     if header_len < 20 or packet[9] != IPPROTO_UDP or flags_fragment & 0x3FFF:
-        return None  # pas de l'UDP, ou fragment (MAVLink tient dans un datagramme)
+        return None  # pas de l'UDP, ou fragment (recollé en amont par Reassembler)
     end = min(total_len, len(packet))
     if end < header_len + 8:
         return None
@@ -125,6 +129,73 @@ def udp_payload(packet: bytes, ports: frozenset[int]) -> Datagram | None:
         (socket.inet_ntoa(packet[16:20]), dst_port),
     )
     return Datagram(packet[header_len + 8 : min(header_len + udp_len, end)], flow)
+
+
+class Reassembler:
+    """Reconstitue les paquets IPv4 fragmentés, comme le fera le destinataire (v0.6.1).
+
+    Un paquet découpé en fragments échappait au capteur alors que le drone, lui, le
+    recevait entier. Mémoire bornée : ``MAX_PACKETS`` paquets en cours, ``MAX_BYTES``
+    octets par paquet, ``TIMEOUT_S`` d'attente. Fragments qui se recouvrent : le
+    premier reçu est gardé (les systèmes divergent sur ce point : angle mort documenté).
+    """
+
+    MAX_PACKETS = 64
+    MAX_FRAGMENTS = 64
+    MAX_BYTES = 4096  # une trame MAVLink fait 280 octets au plus
+    TIMEOUT_S = 5.0
+
+    def __init__(self) -> None:
+        """Prépare une table vide."""
+        self._partial: OrderedDict[bytes, dict] = OrderedDict()
+
+    def add(self, packet: bytes, now: float) -> bytes | None:
+        """Renvoie le paquet entier, ou ``None`` tant qu'il manque des fragments."""
+        if len(packet) < 20 or packet[0] >> 4 != 4:
+            return None
+        flags_fragment = struct.unpack_from("!H", packet, 6)[0]
+        if not flags_fragment & 0x3FFF:
+            return packet
+        header_len = (packet[0] & 0x0F) * 4
+        end = min(struct.unpack_from("!H", packet, 2)[0], len(packet))
+        offset = (flags_fragment & 0x1FFF) * 8
+        data = packet[header_len:end]
+        if packet[9] != IPPROTO_UDP or header_len < 20 or not data:
+            return None
+        if offset + len(data) > self.MAX_BYTES:
+            return None
+        key = packet[4:6] + packet[12:20]  # identification, source, destination
+        entry = self._partial.get(key)
+        if entry is None or now - entry["since"] > self.TIMEOUT_S:
+            self._partial.pop(key, None)
+            entry = self._partial[key] = {"since": now, "parts": {}, "header": None, "size": None}
+            if len(self._partial) > self.MAX_PACKETS:
+                self._partial.popitem(last=False)
+        if len(entry["parts"]) < self.MAX_FRAGMENTS:
+            entry["parts"].setdefault(offset, data)
+        if offset == 0 and entry["header"] is None:
+            entry["header"] = packet[:header_len]
+        if not flags_fragment & 0x2000 and entry["size"] is None:  # dernier fragment
+            entry["size"] = offset + len(data)
+        return self._assemble(key, entry)
+
+    def _assemble(self, key: bytes, entry: dict) -> bytes | None:
+        """Recolle les fragments s'ils couvrent tout le paquet."""
+        if entry["header"] is None or entry["size"] is None:
+            return None
+        body = b""
+        for offset, data in sorted(entry["parts"].items()):
+            if offset > len(body):
+                return None  # trou
+            body += data[len(body) - offset :]
+        if len(body) < entry["size"]:
+            return None
+        del self._partial[key]
+        body = body[: entry["size"]]
+        header = bytearray(entry["header"])
+        struct.pack_into("!H", header, 2, len(header) + len(body))
+        struct.pack_into("!H", header, 6, 0)
+        return bytes(header) + body
 
 
 OnOpen = Callable[[], None]
@@ -173,11 +244,13 @@ def _iter_udp(host: str, port: int | None, on_open: OnOpen = _nothing) -> Iterat
         on_open()
         while True:
             try:
-                data, _sender = sock.recvfrom(CHUNK_SIZE)
+                data, sender = sock.recvfrom(CHUNK_SIZE)
             except TimeoutError:
                 yield b""
                 continue
-            yield data
+            datagram = Datagram(data)
+            datagram.peer = sender
+            yield datagram
 
 
 def _iter_tcp(host: str, port: int | None, on_open: OnOpen = _nothing) -> Iterator[bytes]:
@@ -218,6 +291,7 @@ def _iter_capture(
         sock.settimeout(IDLE_S)
         on_open()  # CAP_NET_RAW n'est plus nécessaire à partir d'ici
         last_yield = time.monotonic()
+        reassembler = Reassembler()
         while True:
             try:
                 packet, address = sock.recvfrom(CHUNK_SIZE)
@@ -232,7 +306,8 @@ def _iter_capture(
                 yield b""
             if address[1] != ETH_P_IP:  # (interface, protocole, type de paquet, …)
                 continue
-            payload = udp_payload(packet, ports)
+            whole = reassembler.add(packet, time.monotonic())
+            payload = udp_payload(whole, ports) if whole else None
             if payload:
                 last_yield = time.monotonic()
                 yield payload

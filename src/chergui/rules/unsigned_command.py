@@ -18,7 +18,10 @@ critique       8                          12
 =============  =========================  =========================
 
 « Signée » signifie « porte un bloc de signature » : sans clé, le capteur ne
-peut pas vérifier la signature (ADR-0003, TM-004).
+peut pas vérifier la signature (ADR-0003, TM-004). Un bloc de signature ne fait donc
+taire la règle que si la cible déclare la signature attendue (``signing_expected``) :
+elle seule la vérifie. Sinon il est lui-même suspect (v0.6.1). Limite : vers une cible
+qui attend la signature, un faux bloc reste indiscernable (la cible le rejettera).
 
 Sens du message : seules comptent les commandes destinées à un **véhicule**.
 Les réponses d'un drone à une station sol déclarée (``role: ground_station``),
@@ -63,8 +66,6 @@ class UnsignedCommand(Rule):
 
     def check(self, obs: Observation) -> list[Alert]:
         """Renvoie une alerte si l'observation est une commande non signée vers un véhicule."""
-        if obs.signature_present:
-            return []
         level_name = criticality(obs.message)
         if not at_least(level_name, self._threshold):
             return []
@@ -74,10 +75,17 @@ class UnsignedCommand(Rule):
         if target in self.fleet.ground_station_sysids:
             return []  # réponse d'un drone à une station sol, pas une commande
         expected = self._signing_expected(target)
+        if obs.signature_present and expected:
+            return []
+        # Bloc de signature que rien n'annonce : 13 octets quelconques suffisent à le
+        # fabriquer, et un drone sans clé accepte la trame. Il ne doit pas faire taire
+        # la règle (TM-004) : même niveau qu'une commande non signée.
+        unexpected = obs.signature_present
         evidence: dict[str, Any] = {
             "message_type": obs.type,
             "criticality": level_name,
             "signing_expected": expected,
+            "signature": "unexpected" if unexpected else "absent",
             "target_system": target,
             "target_component": getattr(message, "target_component", None),
             "target_name": self.fleet.emitter_name(target) if target else None,
@@ -97,7 +105,8 @@ class UnsignedCommand(Rule):
             evidence["mission_seq"] = message.seq
         target_text = "diffusion (tous)" if target == 0 else f"sysid {target}"
         description = (
-            f"Commande {'critique' if level_name == CRITICAL else 'de contrôle'} non signée : "
+            f"Commande {'critique' if level_name == CRITICAL else 'de contrôle'} "
+            f"{'à signature non attendue, invérifiable' if unexpected else 'non signée'} : "
             f"{detail} de sysid {obs.sysid}/compid {obs.compid} vers {target_text}"
             + (" (signature attendue)" if expected else "")
         )

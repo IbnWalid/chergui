@@ -56,7 +56,7 @@ ne doit pas dépendre de la complaisance du routeur : il se place sur le segment
   dépendance ajoutée ; la propriété passive est renforcée (le routeur ignore
   l'existence du capteur, aucune socket du capteur n'est connue d'un tiers).
 - **Négatives** : `CAP_NET_RAW` et root dans le conteneur (surface accrue, TM-009) ;
-  sources limitées à UDP/IPv4 non fragmenté (suffisant pour MAVLink) ; Linux
+  sources limitées à UDP/IPv4 (fragments recollés depuis la v0.6.1, ADR-0013) ; Linux
   uniquement ; un rejeu exact dans la fenêtre de dédoublonnage est masqué
   (fenêtre courte : 2 s dans le labo).
 - Les sources `udp:` et `tcp:` restent disponibles (rejeu, poste de dev).
