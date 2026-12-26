@@ -212,3 +212,40 @@ def test_cli_warns_when_capture_runs_without_dedup(monkeypatch, capsys):
     monkeypatch.setattr("chergui.cli.iter_chunks", lambda spec, on_open: iter(()))
     assert main(["listen", "--source", "capture:any:14550"]) == 0
     assert "sans --dedup-window" in capsys.readouterr().err
+
+
+def test_capture_asks_for_a_large_kernel_buffer(monkeypatch):
+    """Labo : 1,3 % de paquets perdus avec le tampon par défaut, d'où de fausses CHG-002/006."""
+    from chergui import sources
+
+    options = []
+
+    class FakeSocket:
+        """Socket de capture factice : note ses réglages, ne reçoit rien."""
+
+        def __init__(self, *_args):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            return None
+
+        def bind(self, _address):
+            pass
+
+        def settimeout(self, _seconds):
+            pass
+
+        def setsockopt(self, *option):
+            options.append(option)
+
+        def recvfrom(self, _size):
+            raise TimeoutError
+
+    monkeypatch.setattr(sources.socket, "socket", FakeSocket)
+    assert next(sources.iter_chunks(parse_source("capture:any:14551"))) == b""
+    wanted = (sources.socket.SOL_SOCKET, sources.socket.SO_RCVBUF, sources.CAPTURE_BUFFER)
+    assert wanted in options
+    assert sources.CAPTURE_BUFFER >= 1 << 20

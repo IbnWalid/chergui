@@ -28,6 +28,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CHUNK_SIZE = 65535
+# Tampon demandé au noyau pour la capture. Par défaut (208 Kio), une rafale pendant que
+# le capteur calcule fait perdre des paquets : trous de séquence, fausses CHG-002 et
+# CHG-006. Le noyau plafonne cette valeur (net.core.rmem_max), sans erreur.
+CAPTURE_BUFFER = 4 << 20
 SCHEMES = ("udp", "tcp", "file", "capture")
 ETH_P_ALL = 0x0003
 ETH_P_IP = 0x0800
@@ -288,6 +292,7 @@ def _iter_capture(
     with socket.socket(socket.AF_PACKET, socket.SOCK_DGRAM, socket.htons(ETH_P_ALL)) as sock:
         if interface != "any":
             sock.bind((interface, ETH_P_ALL))
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, CAPTURE_BUFFER)
         sock.settimeout(IDLE_S)
         on_open()  # CAP_NET_RAW n'est plus nécessaire à partir d'ici
         last_yield = time.monotonic()

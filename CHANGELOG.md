@@ -28,6 +28,8 @@ Angles morts : ce qu'un émetteur hostile pouvait cacher au capteur (ADR-0013).
 - Labo sous Ubuntu 24.04 : le routeur n'envoyait rien à ses clients TCP (AppArmor refuse
   l'adresse tronquée que mavlink-router passe à `sendto`) ; correctif appliqué à la
   construction (`lab/router/tcp-sans-adresse.patch`).
+- Le capteur perdait des paquets pendant les rafales (1,3 % mesuré dans le labo), d'où de
+  fausses CHG-002 et CHG-006 : tampon de capture agrandi, limite du conteneur à 1 CPU.
 - Un balayage d'identifiants produisait une alerte par identifiant (65 279 mesurées).
   Plafond de 50 alertes par règle et par période, puis une synthèse.
 - Les paquets IPv4 fragmentés étaient ignorés par la source `capture:` ; ils sont recollés.
