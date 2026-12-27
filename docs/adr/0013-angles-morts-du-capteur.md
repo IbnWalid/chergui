@@ -39,7 +39,7 @@ des trames fabriquées en mémoire (`tests/test_blind_spots.py`), sans rien éme
   noyée dans un datagramme de plus de 4 Kio ou de 64 fragments, ou dont les fragments
   arrivent à plus de 5 s d'écart, échappe encore au capteur. Prix de la mémoire bornée.
 - Des paquets peuvent encore se perdre pendant une rafale (tampon plafonné par le noyau,
-  `net.core.rmem_max`), et le capteur ne le signale pas.
+  `net.core.rmem_max`) ; le capteur les compte et les signale depuis la v0.7 (CHG-000).
 - IPv6 n'est pas capturé. Fragments qui se recouvrent : le capteur garde le premier,
   le destinataire peut faire un autre choix.
 - Le fichier d'alertes n'a pas de rotation, et le relais abandonne d'abord les alertes

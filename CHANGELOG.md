@@ -8,6 +8,12 @@ Le détail tâche par tâche est dans [docs/JOURNAL.md](docs/JOURNAL.md).
 
 ## [Non publié]
 
+Mesurer la détection : banc d'évaluation, jeux publics, et un capteur qui dit ce qu'il perd.
+
+### Ajouté
+- Paquets perdus par le noyau : total dans le signe de vie (`lost_packets`), et alerte
+  CHG-000 (`packet_loss`, Wazuh 100292) si la perte dure 30 s.
+
 ## [0.6.1] - 2026-12-26
 
 Angles morts : ce qu'un émetteur hostile pouvait cacher au capteur (ADR-0013).

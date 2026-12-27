@@ -241,11 +241,17 @@ def test_capture_asks_for_a_large_kernel_buffer(monkeypatch):
         def setsockopt(self, *option):
             options.append(option)
 
+        def getsockopt(self, level, option, _size):
+            assert (level, option) == (sources.SOL_PACKET, sources.PACKET_STATISTICS)
+            return struct.pack("II", 1000, 12)  # reçus, perdus depuis la dernière lecture
+
         def recvfrom(self, _size):
             raise TimeoutError
 
     monkeypatch.setattr(sources.socket, "socket", FakeSocket)
-    assert next(sources.iter_chunks(parse_source("capture:any:14551"))) == b""
+    signal = next(sources.iter_chunks(parse_source("capture:any:14551")))
+    assert signal == b""
+    assert signal.lost == 12  # pertes du noyau remontées au capteur (v0.7)
     wanted = (sources.socket.SOL_SOCKET, sources.socket.SO_RCVBUF, sources.CAPTURE_BUFFER)
     assert wanted in options
     assert sources.CAPTURE_BUFFER >= 1 << 20

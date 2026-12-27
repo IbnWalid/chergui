@@ -35,6 +35,7 @@ class SensorStats:
     # répétitions anormales (même chemin deux fois, ou autre émetteur).
     expected_copies: int = 0
     abnormal_repeats: int = 0
+    lost_packets: int = 0  # jetés par le noyau avant d'atteindre le capteur (capture:)
 
     @property
     def duplicates(self) -> int:
@@ -268,6 +269,7 @@ def iter_messages(
 
     for chunk in chunks:
         received_at = clock()
+        stats.lost_packets += getattr(chunk, "lost", 0)
         if last_expiry is None or (received_at - last_expiry).total_seconds() >= PARTIAL_MAX_S:
             last_expiry = received_at
             for messages, flow in decoder.expire(received_at):
@@ -329,9 +331,74 @@ def heartbeat(now: datetime, started: datetime, interval_s: float, stats: Sensor
             "messages": stats.messages,
             "alerts": stats.alerts,
             "bad_frames": stats.bad_frames,
+            "lost_packets": stats.lost_packets,
         },
         category="health",
     )
+
+
+class LossMonitor:
+    """Alerte (CHG-000) quand le noyau jette des paquets de façon durable (v0.7).
+
+    Une rafale isolée ne figure que dans le signe de vie. Des pertes dans ``PERIODS``
+    périodes de ``PERIOD_S`` secondes de suite signifient que le capteur ne suit plus :
+    une alerte par épisode, et au plus une toutes les ``REPEAT_S`` secondes.
+    """
+
+    PERIOD_S = 10.0
+    PERIODS = 3
+    REPEAT_S = 300.0
+
+    def __init__(self) -> None:
+        """Prépare un suivi sans perte."""
+        self._start: datetime | None = None
+        self._base = 0  # total des pertes au début de la période
+        self._streak = 0
+        self._lost = 0
+        self._reported = False
+        self._last_alert: datetime | None = None
+
+    def check(self, now: datetime, total: int) -> Alert | None:
+        """Reçoit l'heure et le total des pertes ; renvoie l'alerte s'il y a lieu."""
+        if self._start is None:
+            self._start, self._base = now, 0
+        if (now - self._start).total_seconds() < self.PERIOD_S:
+            return None
+        lost, self._start, self._base = total - self._base, now, total
+        if lost == 0:
+            self._streak = self._lost = 0
+            self._reported = False
+            return None
+        self._streak += 1
+        self._lost += lost
+        recent = (
+            self._last_alert is not None
+            and (now - self._last_alert).total_seconds() < self.REPEAT_S
+        )
+        if self._streak < self.PERIODS or self._reported or recent:
+            return None
+        self._reported, self._last_alert = True, now
+        duration = round(self._streak * self.PERIOD_S)
+        rule_id, rule_name = HEALTH_RULE
+        return Alert(
+            rule_id=rule_id,
+            rule_name=rule_name,
+            level=10,
+            description=(
+                f"Capteur débordé : {self._lost} paquet(s) perdu(s) en {duration} s, "
+                "détection dégradée (fausses CHG-002 et CHG-006 possibles)"
+            ),
+            sysid=0,
+            compid=0,
+            timestamp=now,
+            evidence={
+                "event": "packet_loss",
+                "lost": self._lost,
+                "duration_s": duration,
+                "lost_total": total,
+            },
+            category="health",
+        )
 
 
 def watch(
@@ -360,6 +427,7 @@ def watch(
             stream.flush()
 
     started = last_beat = None
+    losses = LossMonitor()
     for item in iter_messages(chunks, clock, stats, dedup_window_s):
         now = item.received_at
         if heartbeat_s > 0 and (
@@ -368,6 +436,9 @@ def watch(
             started = started or now
             last_beat = now
             emit(heartbeat(now, started, heartbeat_s, stats))
+        loss = losses.check(now, stats.lost_packets)
+        if loss is not None:
+            emit(loss)
         alerts = []
         if item.message is not None:
             alerts += engine.process(item.message, now, item.repeat_of)

@@ -242,7 +242,8 @@ def _watch(args: argparse.Namespace) -> int:
             f"chergui : {stats.messages} messages, {stats.alerts} alertes "
             f"({engine.stats.suppressed} répétitions tues), "
             f"{stats.bad_frames} fragments invalides, {stats.expected_copies} recopies "
-            f"attendues écartées, {stats.abnormal_repeats} répétitions anormales",
+            f"attendues écartées, {stats.abnormal_repeats} répétitions anormales, "
+            f"{stats.lost_packets} paquets perdus",
             file=sys.stderr,
         )
     return code

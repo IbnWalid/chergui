@@ -177,6 +177,13 @@
     <description>Chergui : $(evidence.dropped) alerte(s) abandonnée(s) par le relais (retard au-delà de la taille maximale, ou ligne trop longue)</description>
     <group>chergui_health,</group>
   </rule>
+  <rule id="100292" level="10">
+    <if_sid>100200</if_sid>
+    <field name="rule.id">^CHG-000$</field>
+    <field name="evidence.event">^packet_loss$</field>
+    <description>Chergui : capteur débordé, $(evidence.lost) paquet(s) perdu(s), détection dégradée</description>
+    <group>chergui_health,</group>
+  </rule>
 
 </group>
 

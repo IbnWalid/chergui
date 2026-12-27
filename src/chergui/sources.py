@@ -87,6 +87,8 @@ class Datagram(bytes):
     # Émetteur réseau du bloc, quand le chemin complet est inconnu (source « udp ») :
     # sépare les flux au décodage, sans rien changer au dédoublonnage.
     peer: Endpoint | None = None
+    # Paquets que le noyau a jetés depuis le bloc précédent, faute de place (v0.7).
+    lost: int = 0
 
     def __new__(cls, data: bytes, flow: Flow | None = None) -> "Datagram":
         """Crée le bloc et lui attache son chemin."""
@@ -202,6 +204,22 @@ class Reassembler:
         return bytes(header) + body
 
 
+# Absents du module socket : niveau AF_PACKET et compteurs du noyau (linux/if_packet.h).
+SOL_PACKET = 263
+PACKET_STATISTICS = 6
+
+
+def _idle_signal(sock: socket.socket) -> Datagram:
+    """Bloc vide qui porte le nombre de paquets perdus depuis le signal précédent.
+
+    Le noyau remet ses compteurs à zéro à chaque lecture. Sans cette mesure, un capteur
+    débordé perd du trafic en silence et produit de fausses CHG-002 et CHG-006.
+    """
+    signal = Datagram(b"")
+    _received, signal.lost = struct.unpack("II", sock.getsockopt(SOL_PACKET, PACKET_STATISTICS, 8))
+    return signal
+
+
 OnOpen = Callable[[], None]
 
 
@@ -295,24 +313,23 @@ def _iter_capture(
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, CAPTURE_BUFFER)
         sock.settimeout(IDLE_S)
         on_open()  # CAP_NET_RAW n'est plus nécessaire à partir d'ici
-        last_yield = time.monotonic()
+        last_signal = time.monotonic()
         reassembler = Reassembler()
         while True:
             try:
                 packet, address = sock.recvfrom(CHUNK_SIZE)
             except TimeoutError:
-                last_yield = time.monotonic()
-                yield b""
+                last_signal = time.monotonic()
+                yield _idle_signal(sock)
                 continue
-            # Trafic non MAVLink seulement (ex. alertes vers le SIEM) : on rend
-            # quand même la main régulièrement.
-            if time.monotonic() - last_yield >= IDLE_S:
-                last_yield = time.monotonic()
-                yield b""
+            # Une fois par seconde, même en plein trafic : relevé des pertes, et la main
+            # est rendue s'il n'y a que du trafic non MAVLink (ex. alertes vers le SIEM).
+            if time.monotonic() - last_signal >= IDLE_S:
+                last_signal = time.monotonic()
+                yield _idle_signal(sock)
             if address[1] != ETH_P_IP:  # (interface, protocole, type de paquet, …)
                 continue
             whole = reassembler.add(packet, time.monotonic())
             payload = udp_payload(whole, ports) if whole else None
             if payload:
-                last_yield = time.monotonic()
                 yield payload
