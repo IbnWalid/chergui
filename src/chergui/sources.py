@@ -264,17 +264,14 @@ def _iter_file(path: Path, on_open: OnOpen = _nothing) -> Iterator[bytes]:
 
     with path.open("rb") as handle:
         on_open()
-        magic = handle.read(4)
-        handle.seek(0) if handle.seekable() else None
+        magic = handle.peek(4)[:4]  # sans consommer : un tube ne se rembobine pas
         if magic in captures.PCAP_MAGICS or path.suffix == ".pcap":
             yield from captures.with_silences(captures.read_pcap(handle))
         elif path.suffix == ".tlog":
             yield from captures.with_silences(captures.read_tlog(handle))
         else:
             opened = datetime.now(UTC)
-            pending = b"" if handle.seekable() else magic
-            while data := pending or handle.read(CHUNK_SIZE):
-                pending = b""
+            while data := handle.read(CHUNK_SIZE):
                 chunk = Datagram(data)
                 chunk.captured_at = opened
                 yield chunk

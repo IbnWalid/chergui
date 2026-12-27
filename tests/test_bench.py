@@ -128,6 +128,16 @@ def test_modified_capture_is_refused(manifest, capsys):
         ({"seuil": 3}, "inconnue"),
         ({"recordings": []}, "non vide"),
         ({"grace_s": -1}, "≥ 0"),
+        (
+            {"recordings": [{"file": "a.tlog", "events": [
+                {"rule": "CHG-01", "start": iso(0), "end": iso(1)}]}]},
+            "règle inconnue",
+        ),
+        (
+            {"recordings": [{"file": "a.tlog", "events": [
+                {"rule": "CHG-001", "sysid": "1", "start": iso(0), "end": iso(1)}]}]},
+            "sysid",
+        ),
         ({"recordings": [{"file": "a.tlog", "events": [{"rule": "CHG-001"}]}]}, "absente"),
         (
             {"recordings": [{"file": "a.tlog", "events": [

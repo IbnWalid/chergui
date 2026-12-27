@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import socket
 import struct
 import threading
@@ -206,3 +207,15 @@ def test_unsupported_pcap_link_type_is_explained(tmp_path, capsys):
     path.write_bytes(struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 127))
     assert main(["listen", "--source", f"file:{path}"]) == 1
     assert "127" in capsys.readouterr().err
+
+
+def test_pcap_can_be_read_from_a_pipe(tmp_path):
+    """Un tube ne se rembobine pas : l'en-tête lu pour reconnaître le format est conservé."""
+    source, pipe = tmp_path / "x.pcap", tmp_path / "tube"
+    write_pcap(source, beats({1: range(2)}))
+    os.mkfifo(pipe)
+    writer = threading.Thread(target=lambda: pipe.write_bytes(source.read_bytes()), daemon=True)
+    writer.start()
+    chunks = [bytes(c) for c in iter_chunks(parse_source(f"file:{pipe}")) if c]
+    writer.join(5)
+    assert chunks == [make_heartbeat(1, seq=0), make_heartbeat(1, seq=1)]

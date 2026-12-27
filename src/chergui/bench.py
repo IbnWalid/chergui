@@ -39,11 +39,12 @@ import yaml
 
 from chergui.config import ConfigError, load_config, take_options
 from chergui.engine import RuleEngine
-from chergui.rules import build_rules
+from chergui.rules import RULES, build_rules
 from chergui.sensor import SensorStats, watch
 from chergui.sources import SourceSpec, iter_chunks
 
 DEFAULT_GRACE_S = 15.0
+RULE_IDS = frozenset(rule.id for rule in RULES.values())
 MANIFEST_KEYS = {"name", "description", "fleet", "dedup_window_s", "grace_s", "recordings"}
 RECORDING_KEYS = {"file", "sha256", "rules", "events", "note"}
 EVENT_KEYS = {"rule", "sysid", "start", "end", "note"}
@@ -169,9 +170,14 @@ def _parse_recording(item: object, base: Path, where: str) -> Recording:
         start, end = _moment(raw["start"], spot), _moment(raw["end"], spot)
         if end < start:
             raise BenchError(f"{spot} : « end » précède « start »")
-        note = str(raw.get("note", ""))
-        events.append(Event(str(raw["rule"]), start, end, raw.get("sysid"), note))
+        sysid = raw.get("sysid")
+        if sysid is not None and type(sysid) is not int:
+            raise BenchError(f"{spot} : « sysid » doit être un entier, reçu {sysid!r}")
+        events.append(Event(str(raw["rule"]), start, end, sysid, str(raw.get("note", ""))))
     rules = frozenset(map(str, item["rules"])) if item.get("rules") else None
+    # Une faute de frappe compterait en silence comme un événement manqué.
+    if unknown := sorted(({e.rule for e in events} | (rules or set())) - RULE_IDS):
+        raise BenchError(f"{where} : règle inconnue {unknown}")
     outside = {e.rule for e in events} - (rules or {e.rule for e in events})
     if outside:
         raise BenchError(f"{where} : événements de règles non évaluées {sorted(outside)}")
@@ -214,13 +220,13 @@ def replay(recording: Recording, manifest: Manifest) -> tuple[list[dict[str, Any
         fleet = load_config(manifest.fleet)
     except ConfigError as error:
         raise BenchError(str(error)) from error
-    bounds: list[datetime] = []
+    first = last = None
 
     def timed() -> Iterator[bytes]:
+        nonlocal first, last
         for chunk in iter_chunks(SourceSpec("file", str(path))):
-            bounds[1:] = [chunk.captured_at]
-            if len(bounds) == 1:
-                bounds.append(chunk.captured_at)
+            last = chunk.captured_at
+            first = first or last
             yield chunk
 
     out = io.StringIO()
@@ -229,10 +235,10 @@ def replay(recording: Recording, manifest: Manifest) -> tuple[list[dict[str, Any
         watch(timed(), engine, [out], stats=SensorStats(), dedup_window_s=manifest.dedup_window_s)
     except OSError as error:
         raise BenchError(f"{path} : {error}") from error
-    if not bounds:
+    if first is None:
         raise BenchError(f"{path} : aucune trame exploitable")
     alerts = [json.loads(line) for line in out.getvalue().splitlines()]
-    return alerts, (bounds[1] - bounds[0]).total_seconds() / 3600
+    return alerts, (last - first).total_seconds() / 3600
 
 
 def score(
