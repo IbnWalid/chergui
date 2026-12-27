@@ -46,9 +46,11 @@ au préalable : `./lab/up.sh`.
 - Les alertes sont lues dans `/var/log/chergui/alerts.json` du conteneur capteur.
 - Le **rejeu** (scénario 5) ne passe jamais par le réseau du labo : il se teste sur
   un enregistrement, comme dans les tests unitaires (`tests/test_rule_replay.py`).
-- Scénarios 7 et 8 : une instance MAVProxy par drone, chacune avec son composant
-  (191 à 193, déclarés dans `lab/fleet.yaml`). Sous une même identité 255/230, les
-  trois instances formeraient un identifiant dupliqué, que le capteur signalerait
-  (CHG-002, CHG-006) : constaté au premier essai.
+- Scénarios 7 et 8 : une seule station règle les trois drones par un `PARAM_SET` en
+  diffusion (`target_system` 0) : ils changent au même instant, et le banc produit une
+  CHG-003 au lieu de trois (v0.7).
+- Deux réglages du banc sont espacés d'au moins 25 s (`SETTING_GAP_S`), au-delà de
+  l'anti-répétition du labo (15 s) : le nombre d'alertes ne dépend plus de la vitesse
+  de la machine.
 - Les scénarios de position (4, 6, 7) déclenchent aussi les règles voisines : un
   glitch est à la fois un saut (CHG-004) et une incohérence durable (CHG-007).

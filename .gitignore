@@ -22,3 +22,11 @@ build/
 
 # Labo Wazuh : certificats générés par lab/wazuh/init.sh
 lab/wazuh/certs/
+
+# Heure du dernier réglage du banc de démo (lab/scenarios/lib.sh)
+lab/.dernier-reglage
+
+# Captures et jeux de données : jamais versionnés (docs/datasets.md)
+*.pcap
+*.pcapng
+*.tlog

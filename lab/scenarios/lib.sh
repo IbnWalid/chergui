@@ -95,18 +95,35 @@ conclude() {
     fi
 }
 
-# Règle un paramètre du SIMULATEUR (SIM_*) sur un ou plusieurs drones, en parallèle :
-#   set_param "1 2 3" SIM_GPS1_NUMSATS 4
+# Écart minimal entre deux réglages du banc. L'anti-répétition du labo est de 15 s : à
+# 14 s d'écart, l'aller et le retour d'un réglage donnaient une alerte, à 16 s deux, et
+# le total de la démo variait de 38 à 55 (v0.6.1). À 25 s, c'est toujours deux.
+SETTING_GAP_S=${SETTING_GAP_S:-25}
+SETTING_STAMP=${SETTING_STAMP:-$LAB/.dernier-reglage}
+
+# Attend que SETTING_GAP_S se soient écoulées depuis le réglage précédent, y compris
+# celui d'un autre scénario (heure gardée dans SETTING_STAMP), puis note l'heure.
+space_settings() {
+    local last=0 now wait_s
+    [[ -r $SETTING_STAMP ]] && read -r last <"$SETTING_STAMP"
+    [[ $last =~ ^[0-9]+$ ]] || last=0
+    now=$(date +%s)
+    wait_s=$((last + SETTING_GAP_S - now))
+    # Borné : une horloge remise à l'heure ne bloque pas la démo.
+    if ((wait_s > 0 && wait_s <= SETTING_GAP_S)); then sleep "$wait_s"; fi
+    date +%s >"$SETTING_STAMP"
+}
+
+# Règle un paramètre du SIMULATEUR (SIM_*) sur un drone, ou sur toute la flotte :
+#   set_param 2 SIM_GPS1_ALT_OFS 60      set_param 0 SIM_GPS1_NUMSATS 4
 # « param forceload » : MAVProxy envoie le paramètre sans télécharger toute la liste.
-# Une instance MAVProxy par drone, chacune avec SON composant (190 + sysid, déclaré
-# dans lab/fleet.yaml) : trois instances sous la même identité 255/230 seraient un
-# identifiant dupliqué, que le capteur signalerait à juste titre (CHG-002, CHG-006).
+# sysid 0 : message en diffusion, une seule station et UNE commande pour les trois
+# drones, qui changent ainsi au même instant. Composant de la station : 190 + sysid,
+# déclaré dans lab/fleet.yaml.
 set_param() {
-    local sysids=$1 name=$2 value=$3 sysid
-    for sysid in $sysids; do
-        gcs "echo '$name $value' > /tmp/p.parm && timeout 12 mavproxy.py --master=tcp:172.28.0.10:5760 --source-system=255 --source-component=$((190 + sysid)) --target-system=$sysid --non-interactive --cmd='param forceload /tmp/p.parm'" &
-    done
-    wait || true
+    local sysid=$1 name=$2 value=$3
+    space_settings
+    gcs "echo '$name $value' > /tmp/p.parm && timeout 12 mavproxy.py --master=tcp:172.28.0.10:5760 --source-system=255 --source-component=$((190 + sysid)) --target-system=$sysid --non-interactive --cmd='param forceload /tmp/p.parm'" || true
 }
 
 # Échoue si une alerte de la règle $1 est apparue après la ligne $2.

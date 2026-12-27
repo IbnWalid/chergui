@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from chergui.config import load_config
+
 LIB = Path(__file__).parent.parent / "lab" / "scenarios" / "lib.sh"
 BASH = shutil.which("bash")
 
@@ -82,3 +84,38 @@ def test_scenario_receives_its_name(tmp_path):
     scenario.write_text(f'#!/usr/bin/env bash\nsource "{LIB}"\necho "$SCENARIO"\n')
     scenario.chmod(0o755)
     assert bash(f'run_scenario "{scenario}" 5').stdout.strip() == "07-leurrage-flotte"
+
+
+def settings_at(tmp_path, gap: str, calls: int = 3) -> list[int]:
+    """Heures (s) auxquelles le banc lance ``calls`` réglages d'affilée, MAVProxy factice."""
+    script = "gcs() { date +%s; }\n" + "set_param 0 SIM_X 1\n" * calls
+    env = {"SETTING_GAP_S": gap, "SETTING_STAMP": str(tmp_path / "heure")}
+    return [int(line) for line in bash(script, env=env).stdout.split()]
+
+
+def test_bench_settings_are_spaced(tmp_path):
+    """Trois réglages demandés sans attendre sont espacés du délai voulu."""
+    first, second, third = settings_at(tmp_path, "2")
+    assert second - first >= 2 and third - second >= 2
+
+
+def test_spacing_holds_across_scenarios(tmp_path):
+    """Le dernier réglage d'un scénario compte pour le premier du suivant (autre processus)."""
+    (last,) = settings_at(tmp_path, "2", calls=1)
+    (following,) = settings_at(tmp_path, "2", calls=1)
+    assert following - last >= 2
+
+
+def test_unreadable_or_future_stamp_does_not_block(tmp_path):
+    for content in ("abc", "99999999999", ""):
+        (tmp_path / "heure").write_text(content)
+        started = time.monotonic()
+        settings_at(tmp_path, "5", calls=1)
+        assert time.monotonic() - started < 4
+
+
+def test_default_gap_exceeds_the_lab_cooldown():
+    """L'écart par défaut dépasse l'anti-répétition du labo, avec une marge de 5 s au moins."""
+    fleet = load_config(LIB.parent.parent / "fleet.yaml")
+    gap = int(bash('echo "$SETTING_GAP_S"').stdout)
+    assert gap >= fleet.cooldown_s + 5

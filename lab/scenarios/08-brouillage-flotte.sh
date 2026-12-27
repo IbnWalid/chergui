@@ -5,6 +5,6 @@
 source "$(dirname "$0")/lib.sh"
 echo "▶ Scénario 8 : chute simultanée des satellites simulés (10 → 4) sur les 3 drones"
 start=$(alert_count)
-trap 'set_param "1 2 3" SIM_GPS1_NUMSATS 10' EXIT
-set_param "1 2 3" SIM_GPS1_NUMSATS 4
+trap 'set_param 0 SIM_GPS1_NUMSATS 10' EXIT
+set_param 0 SIM_GPS1_NUMSATS 4
 conclude CHG-008 "$start" 30
