@@ -19,3 +19,4 @@ options, décision, conséquences. Une ADR acceptée n'est pas réécrite : on e
 | [0011](0011-seuils-qualite-de-liaison-radio.md) | Seuils de CHG-010, qualité de liaison radio (RADIO_STATUS) | accepté |
 | [0012](0012-relais-siem-stockage-et-renvoi.md) | Relais des alertes vers le SIEM, stockage sur disque et renvoi | accepté |
 | [0013](0013-angles-morts-du-capteur.md) | Angles morts : décodage par liaison, signature non attendue, plafond d'alertes, fragments | accepté |
+| [0014](0014-captures-horodatees.md) | Captures horodatées `.pcap` et `.tlog` pour l'analyse hors ligne | accepté |

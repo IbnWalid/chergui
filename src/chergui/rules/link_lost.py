@@ -14,9 +14,9 @@ Un drone déclaré mais jamais entendu est signalé ``startup_grace_s`` secondes
 après le démarrage du capteur (60 s par défaut) : au lancement du labo, le
 capteur démarre souvent avant que les simulateurs n'émettent.
 L'absence se mesure avec ``tick`` (le moteur donne l'heure même sans trafic),
-sur l'horloge de **réception** : en analyse de fichier, où tous les messages ont
-la même heure, la règle reste muette (une absence ne se lit pas dans un fichier
-sans horodatage de capture).
+sur l'horloge de **réception**. En analyse de fichier, c'est l'heure de **capture**
+(``.pcap``, ``.tlog``, v0.7) ; un fichier d'octets bruts n'en a pas, tous ses messages
+ont la même heure et la règle reste muette.
 """
 
 from dataclasses import dataclass

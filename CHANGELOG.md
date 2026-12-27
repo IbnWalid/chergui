@@ -13,6 +13,11 @@ Mesurer la détection : banc d'évaluation, jeux publics, et un capteur qui dit 
 ### Ajouté
 - Paquets perdus par le noyau : total dans le signe de vie (`lost_packets`), et alerte
   CHG-000 (`packet_loss`, Wazuh 100292) si la perte dure 30 s.
+- `file:` lit les captures horodatées `.pcap` et `.tlog` (ADR-0014).
+
+### Corrigé
+- CHG-009 hors ligne : mesurée à l'heure de capture. Sur un gros fichier brut, la durée de
+  lecture pouvait passer pour un silence du drone.
 
 ## [0.6.1] - 2026-12-26
 

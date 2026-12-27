@@ -267,8 +267,9 @@ def iter_messages(
                 stats.messages += 1
             yield Received(message, received_at, repeat_of)
 
+    chunk = None
     for chunk in chunks:
-        received_at = clock()
+        received_at = getattr(chunk, "captured_at", None) or clock()
         stats.lost_packets += getattr(chunk, "lost", 0)
         if last_expiry is None or (received_at - last_expiry).total_seconds() >= PARTIAL_MAX_S:
             last_expiry = received_at
@@ -281,7 +282,8 @@ def iter_messages(
         for messages, flow in decoder.feed(chunk, received_at):
             yield from accept(messages, received_at, flow)
         stats.bad_frames = decoder.bad_frames
-    received_at = clock()
+    if chunk is None or getattr(chunk, "captured_at", None) is None:
+        received_at = clock()  # sinon : fin de la capture, à l'heure de son dernier bloc
     for messages, flow in decoder.flush():
         yield from accept(messages, received_at, flow)
     stats.bad_frames = decoder.bad_frames

@@ -79,6 +79,7 @@ uv run chergui listen --source tcp:127.0.0.1:5760                     # flux du 
 uv run chergui listen --source udp:0.0.0.0:14560                      # flux poussé en UDP
 sudo .venv/bin/chergui listen --source capture:eth0:14550 --dedup-window 2   # sonde réseau (CAP_NET_RAW)
 uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin   # rejeu d'un enregistrement
+uv run chergui watch --source file:vol.tlog --config lab/fleet.yaml   # .tlog ou .pcap : à l'heure de capture
 uv run chergui listen --source file:tests/data/sitl_3drones_10s.bin | jq -r .type | sort | uniq -c
 
 # Détection : règles appliquées au flux, une alerte JSON par ligne (docs/alert-format.md)
@@ -184,6 +185,7 @@ Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commen
 | Module | Rôle |
 |--------|------|
 | `src/chergui/sources.py` | Sources UDP / TCP / fichier / capture réseau, en lecture seule |
+| `src/chergui/captures.py` | Lecture des captures horodatées `.pcap` et `.tlog` (ADR-0014) |
 | `src/chergui/decoder.py` | Découpage des trames, resynchronisation, conversion en JSON |
 | `src/chergui/sensor.py` | Boucles : octets → messages → lignes JSON (`listen`) ou alertes (`watch`) |
 | `src/chergui/rules/`, `engine.py` | Règles de détection (CHG-001 à 011) et moteur (anti-répétition, horloge sans trafic) |

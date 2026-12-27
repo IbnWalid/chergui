@@ -25,6 +25,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 CHUNK_SIZE = 65535
@@ -89,6 +90,8 @@ class Datagram(bytes):
     peer: Endpoint | None = None
     # Paquets que le noyau a jetés depuis le bloc précédent, faute de place (v0.7).
     lost: int = 0
+    # Heure de capture lue dans un fichier ; None : l'heure est celle de la réception.
+    captured_at: datetime | None = None
 
     def __new__(cls, data: bytes, flow: Flow | None = None) -> "Datagram":
         """Crée le bloc et lui attache son chemin."""
@@ -111,11 +114,12 @@ def parse_ports(text: str, spec: str = "") -> frozenset[int]:
     return frozenset(ports)
 
 
-def udp_payload(packet: bytes, ports: frozenset[int]) -> Datagram | None:
+def udp_payload(packet: bytes, ports: frozenset[int] | None) -> Datagram | None:
     """Extrait la charge utile UDP d'un paquet IPv4 si l'un de ses ports est surveillé.
 
     Renvoie ``None`` pour tout autre paquet (non IPv4, non UDP, fragmenté,
-    tronqué, ports non surveillés). Fonction pure : testable sans réseau.
+    tronqué, ports non surveillés). ``ports`` à ``None`` : tous les ports, pour une capture
+    déjà filtrée. Fonction pure : testable sans réseau.
     """
     if len(packet) < 20 or packet[0] >> 4 != 4:
         return None
@@ -128,7 +132,7 @@ def udp_payload(packet: bytes, ports: frozenset[int]) -> Datagram | None:
     if end < header_len + 8:
         return None
     src_port, dst_port, udp_len = struct.unpack_from("!HHH", packet, header_len)
-    if src_port not in ports and dst_port not in ports:
+    if ports is not None and src_port not in ports and dst_port not in ports:
         return None
     flow = (
         (socket.inet_ntoa(packet[12:16]), src_port),
@@ -251,11 +255,29 @@ def iter_chunks(spec: SourceSpec, on_open: OnOpen = _nothing) -> Iterator[bytes]
 
 
 def _iter_file(path: Path, on_open: OnOpen = _nothing) -> Iterator[bytes]:
-    """Lit un fichier d'octets MAVLink bruts par blocs."""
+    """Lit une capture horodatée (.pcap, .tlog) ou un fichier d'octets MAVLink bruts.
+
+    Octets bruts : aucune heure de capture. Tout le fichier porte celle de l'ouverture,
+    pour que la durée de lecture ne passe jamais pour un silence du drone (v0.7).
+    """
+    from chergui import captures  # import tardif : captures dépend de ce module
+
     with path.open("rb") as handle:
         on_open()
-        while chunk := handle.read(CHUNK_SIZE):
-            yield chunk
+        magic = handle.read(4)
+        handle.seek(0) if handle.seekable() else None
+        if magic in captures.PCAP_MAGICS or path.suffix == ".pcap":
+            yield from captures.with_silences(captures.read_pcap(handle))
+        elif path.suffix == ".tlog":
+            yield from captures.with_silences(captures.read_tlog(handle))
+        else:
+            opened = datetime.now(UTC)
+            pending = b"" if handle.seekable() else magic
+            while data := pending or handle.read(CHUNK_SIZE):
+                pending = b""
+                chunk = Datagram(data)
+                chunk.captured_at = opened
+                yield chunk
 
 
 def _iter_udp(host: str, port: int | None, on_open: OnOpen = _nothing) -> Iterator[bytes]:
