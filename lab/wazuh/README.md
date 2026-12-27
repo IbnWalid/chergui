@@ -99,9 +99,10 @@ le capteur, est toujours conservé. Repartir **tout** de zéro (nouveaux certifi
 mots de passe) : `./lab/wazuh/down.sh --reset`, supprimer `lab/wazuh/certs/` et
 `lab/wazuh/secrets/`, relancer `./lab/wazuh/up.sh`.
 
-Limite : les clés privées sont lisibles par l'uid 1000 (celui des conteneurs
-indexeur et tableau de bord). Si votre uid n'est pas 1000, adapter les
-propriétaires de `certs/` (`sudo chown 1000 lab/wazuh/certs/*-key.pem`).
+Les conteneurs de l'indexeur et du tableau de bord tournent sous l'uid 1000. Si le
+vôtre est différent (cas courant sur un serveur : 1001), `init.sh` leur donne les trois
+clés et le fichier d'empreintes qu'ils lisent, par un conteneur jetable sans réseau :
+ni `sudo`, ni droits élargis (mode 0600 conservé).
 
 ## Choix (voir ADR-0006)
 

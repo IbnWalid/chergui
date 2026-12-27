@@ -93,3 +93,21 @@ ENV
 else
     echo "Mots de passe déjà présents : inchangés"
 fi
+
+# --- 3. Propriétaire des fichiers lus par les conteneurs ------------------------
+# L'indexeur et le tableau de bord tournent sous l'uid 1000 et lisent des fichiers en
+# 0600. Si votre uid est différent, ils ne démarrent pas (« permission denied »).
+# Un conteneur jetable, sans réseau et avec la seule capacité CHOWN, les leur donne :
+# pas de sudo, aucun contenu lu, et le mode 0600 est conservé.
+CONTAINER_UID=1000
+to_give=()
+for file in certs/{wazuh.indexer,wazuh.dashboard,admin}-key.pem secrets/internal_users.yml; do
+    [[ $(stat -c %u "$file") == "$CONTAINER_UID" ]] || to_give+=("$file")
+done
+if ((${#to_give[@]})); then
+    mounts=()
+    for file in "${to_give[@]}"; do mounts+=(-v "$PWD/$file:/give/$(basename "$file")"); done
+    docker run --rm --network none --user 0 --cap-drop ALL --cap-add CHOWN "${mounts[@]}" \
+        --entrypoint sh "$INDEXER_IMAGE" -c "chown $CONTAINER_UID /give/*"
+    echo "Propriétaire ajusté (uid $CONTAINER_UID) pour ${#to_give[@]} fichier(s) lus par les conteneurs"
+fi

@@ -7,7 +7,7 @@ règles de détection et produit des alertes JSON destinées à Wazuh.
 > Le *chergui* est un vent d'est sec qui souffle sur le Maroc : on ne le voit
 > pas, mais on le sent passer. Le capteur fait pareil avec le trafic.
 
-**État : v0.6 (résilience et Remote ID).** Le capteur décode le trafic, applique
+**État : v0.6.1 (résilience, Remote ID, angles morts corrigés).** Le capteur décode le trafic, applique
 11 règles (alertes JSON, [docs/alert-format.md](docs/alert-format.md)), émet un
 signe de vie surveillé par Wazuh, audite la posture de chaque liaison
 (`chergui audit`) et sert un tableau de bord local en lecture seule
@@ -23,7 +23,7 @@ les renvoie après une coupure, sans perte ni doublon. Voir [docs/ROADMAP.md](do
 |---|---|---|---|
 | CHG-001 `unknown_emitter` | Émetteur (sysid/compid) absent de la liste blanche de la flotte | 10 | détection |
 | CHG-002 `duplicate_id` | Deux émetteurs sous le même identifiant (numéros de séquence incohérents) | 12 | détection |
-| CHG-003 `unsigned_command` | Commande de contrôle ou critique non signée (armement, mode, mission, paramètres…) | 6 / 8, 10 / 12 si la signature est attendue | détection |
+| CHG-003 `unsigned_command` | Commande de contrôle ou critique non signée, ou à signature non attendue (armement, mode, mission, paramètres…) | 6 / 8, 10 / 12 si la signature est attendue | détection |
 | CHG-004 `gps_jump` | Saut de position GPS physiquement impossible | 10 | détection |
 | CHG-005 `unsigned_link` | Liaison sans signature (au plus une alerte par heure et par liaison) | 4, 10 si la signature est attendue | posture |
 | CHG-006 `replay` | Rejeu probable : trame répétée à l'identique, horodatage de signature qui recule | 10 / 12 | détection |
@@ -38,7 +38,8 @@ Seuils et justifications : [docs/alert-format.md](docs/alert-format.md) et les A
 ([0007](docs/adr/0007-criticite-des-commandes-et-posture.md),
 [0008](docs/adr/0008-seuils-de-coherence-interne.md),
 [0011](docs/adr/0011-seuils-qualite-de-liaison-radio.md),
-[0012](docs/adr/0012-relais-siem-stockage-et-renvoi.md)). Limites connues :
+[0012](docs/adr/0012-relais-siem-stockage-et-renvoi.md),
+[0013](docs/adr/0013-angles-morts-du-capteur.md)). Limites connues :
 [modèle de menaces](docs/threat-model.md).
 
 ## Démarrage rapide
@@ -217,9 +218,10 @@ Cette charte n'est pas négociable et s'applique à tout le dépôt.
 
 ## Sécurité du dépôt
 
-- Aucun secret dans Git : configuration par variables d'environnement, avec
-  un modèle `.env.example` sans valeur réelle dès qu'une variable sensible
-  apparaîtra (la phase 1 n'en utilise aucune).
+- Aucun secret dans Git. Le capteur n'en utilise aucun ; les seuls du projet sont ceux
+  de Wazuh (mots de passe, clés TLS), générés au hasard sur chaque machine par
+  `lab/wazuh/init.sh` dans des dossiers ignorés par Git, jamais affichés. Pas de
+  `.env.example` : rien n'est à remplir à la main ([pourquoi](lab/wazuh/README.md#secrets-et-certificats)).
 - `pre-commit` lance avant chaque commit : `gitleaks` (secrets), `ruff` (style et
   règles de sécurité), le contrôle de la charte (aucun appel d'émission dans
   `src/chergui`, doublé d'un test AST) et `pip-audit` (vulnérabilités connues des

@@ -65,7 +65,7 @@
 - [x] Chaque attente de la démo a un délai maximum (60 s) et se termine par un échec explicite qui nomme le scénario (blocage indéfini déjà vu au scénario 4).
 - [x] lab/wazuh/down.sh, avec une option --reset (suppression des volumes), documentée.
 
-## En cours — v0.6 : résilience et Remote ID
+## Fait — v0.6 : résilience et Remote ID
 
 - [x] CHG-009 « liaison perdue » : un drone de la liste blanche sans HEARTBEAT depuis N secondes (configurable). Une alerte de perte, puis une alerte de retour.
 - [x] CHG-010 « qualité de liaison dégradée » à partir de RADIO_STATUS (RSSI, bruit, erreurs), seuils justifiés dans une ADR. Tests sur trames fabriquées dans les tests unitaires, jamais émises sur le réseau du labo.

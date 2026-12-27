@@ -99,7 +99,9 @@ services:
       options: { max-size: "10m", max-file: "3" }
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 256M, pids: 32 }
+        # 1 CPU : à 0,5 le noyau suspend le capteur pendant les rafales, et des paquets
+        # se perdent (v0.6.1).
+        limits: { cpus: "1.0", memory: 256M, pids: 32 }
 
   # --- Scénarios (profil « scenarios », lancés par lab/scenarios/*.sh) ---------
 

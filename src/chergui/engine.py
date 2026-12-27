@@ -19,6 +19,7 @@ class EngineStats:
     alerts: int = 0
     suppressed: int = 0
     rule_errors: int = 0
+    storms: int = 0  # périodes où une règle a atteint son plafond d'alertes
     _last_emitted: dict[tuple, datetime] = field(default_factory=dict, repr=False)
     _pending: dict[tuple, int] = field(default_factory=dict, repr=False)
 
@@ -30,7 +31,16 @@ class RuleEngine:
     n'est émise qu'une fois par période ``cooldown_s`` (temps de réception).
     L'alerte suivante indique dans ``evidence.suppressed`` combien ont été tues
     entre-temps : rien n'est perdu, le SIEM n'est simplement pas inondé.
+
+    Plafond (v0.6.1) : l'anti-répétition ne protège pas d'un émetteur qui change
+    d'identifiant à chaque trame (65 000 couples possibles, donc autant d'alertes).
+    Chaque règle émet au plus ``MAX_ALERTS_PER_PERIOD`` alertes par période, puis une
+    seule alerte de synthèse. Émetteurs déclarés et inconnus ont chacun leur quota :
+    une inondation d'inconnus ne peut pas cacher une alerte sur un drone de la flotte.
     """
+
+    MAX_ALERTS_PER_PERIOD = 50
+    MAX_KEYS = 10_000  # mémoire de l'anti-répétition
 
     def __init__(
         self, rules: Sequence[Rule], cooldown_s: float, errors: TextIO = sys.stderr
@@ -40,6 +50,10 @@ class RuleEngine:
         self.cooldown_s = cooldown_s
         self.stats = EngineStats()
         self._errors = errors
+        # (règle, émetteur déclaré) → [début de la période, alertes émises, alertes tues]
+        self._quotas: dict[tuple[str, bool], list] = {}
+        fleets = [rule.fleet for rule in self.rules if getattr(rule, "fleet", None) is not None]
+        self._fleet = fleets[0] if fleets else None
 
     def process(
         self,
@@ -97,9 +111,50 @@ class RuleEngine:
             self.stats._pending[key] = self.stats._pending.get(key, 0) + 1
             self.stats.suppressed += 1
             return False
+        if self._over_quota(alert):
+            self.stats.suppressed += 1
+            return False
+        if len(self.stats._last_emitted) >= self.MAX_KEYS:
+            self._forget_old_keys(alert.timestamp)
         suppressed = self.stats._pending.pop(key, 0)
         if suppressed:
             alert.evidence["suppressed"] = suppressed
         self.stats._last_emitted[key] = alert.timestamp
         self.stats.alerts += 1
         return True
+
+    def _over_quota(self, alert: Alert) -> bool:
+        """Applique le plafond de la règle ; la première alerte de trop devient la synthèse."""
+        if self.cooldown_s <= 0:
+            return False  # anti-répétition désactivée : tout est émis (tests, analyse fine)
+        declared = (alert.sysid, alert.compid) == (0, 0) or (
+            self._fleet is not None and self._fleet.is_allowed(alert.sysid, alert.compid)
+        )
+        quota = self._quotas.get((alert.rule_id, declared))
+        if quota is None or (alert.timestamp - quota[0]).total_seconds() >= self.cooldown_s:
+            previous = quota[2] if quota else 0
+            self._quotas[(alert.rule_id, declared)] = [alert.timestamp, 1, 0]
+            if previous:
+                alert.evidence["storm_suppressed"] = previous
+            return False
+        quota[1] += 1
+        if quota[1] <= self.MAX_ALERTS_PER_PERIOD:
+            return False
+        if quota[1] == self.MAX_ALERTS_PER_PERIOD + 1:
+            self.stats.storms += 1
+            alert.description = (
+                f"Inondation d'alertes {alert.rule_id} : plus de {self.MAX_ALERTS_PER_PERIOD} "
+                f"en {self.cooldown_s:g} s, les suivantes sont comptées et non émises "
+                f"(dernière : {alert.description})"
+            )
+            alert.evidence["storm"] = True
+            return False
+        quota[2] += 1
+        return True
+
+    def _forget_old_keys(self, now: datetime) -> None:
+        """Oublie les alertes sorties de la période de silence : mémoire bornée."""
+        last = self.stats._last_emitted
+        for key in [k for k, t in last.items() if (now - t).total_seconds() >= self.cooldown_s]:
+            del last[key]
+            self.stats._pending.pop(key, None)

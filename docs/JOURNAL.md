@@ -840,3 +840,53 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
   retour ; scénario 11 : perte puis retour de la liaison. Deux démos de répétition avant
   les derniers correctifs du relais : mêmes résultats.
 - 481 tests, pre-commit, `wazuh/tests/run.sh` 21/21. Tag local v0.6.0, rien de poussé.
+
+## 2026-12-26 — v0.6.1 : angles morts
+
+- Revue du code de la v0.6.0 : cinq défauts reproduits en mémoire, corrigés, testés
+  (ADR-0013, TM-017). `tests/test_blind_spots.py` les reproduit sur la v0.6.0.
+- Piste pour les CHG-006 « 0,00 s » inexpliquées : une amorce tronquée suffit à les
+  produire dans la v0.6.0. **Non confirmée dans le labo** (voir ci-dessous).
+
+## 2026-12-27 — v0.6.1 : validation sur un VPS neuf (Ubuntu 24.04, 6 vCPU, 12 Go)
+
+- **Relecture du correctif**, trois défauts, chacun avec un test qui échouait d'abord :
+  un 0xFD ou 0xFE dans une signature faisait sortir la trame après sa recopie (fausse
+  CHG-006) ; un message hors dialecte seul dans son datagramme était perdu (régression) ;
+  en diffusion, un faux bloc de signature faisait taire CHG-003 si un seul véhicule signait.
+- **Installation**, deux étapes échouaient ici, corrigées :
+  - `up.sh` : aucun HEARTBEAT en TCP. mavlink-router passe à `sendto` une adresse IPv6
+    tronquée ; AppArmor la refuse (EINVAL), prouvé en comparant avec et sans son profil.
+    Patch d'une fonction à la construction, confinement inchangé ;
+  - Wazuh : clés en 0600 illisibles par l'uid 1000 des conteneurs (uid 1001 ici) ;
+    `init.sh` ajuste le propriétaire, sans `sudo`.
+- **Paquets perdus** (défaut antérieur) : pendant le scénario 7, le noyau comptait 1 350
+  paquets perdus sur 103 347 (1,3 %, quatre sondes en parallèle). D'où des trous de `seq`
+  et de fausses CHG-002 et CHG-006 (≈ 2 s). Tampon agrandi et 1 CPU au lieu de 0,5 :
+  198 sur 100 322 (0,2 %, une sonde). Il en reste, et le capteur ne le signale pas.
+- **Démos**, dans l'ordre (ligne de base à 0 et compte Wazuh identique à chaque fois) :
+
+  | Capteur | Alertes | Résultat |
+  |---|---|---|
+  | v0.6.1 avant le correctif de capture | 55, puis 54 | échec : plafond de 50 dépassé |
+  | v0.6.0, même VPS | 39 | réussie |
+  | v0.6.1 finale, deux démos enchaînées | 38, puis 41 | réussies |
+
+- **Écart avec les 40 de la v0.6.0** : il vient du banc, pas du correctif. La même capture
+  (437 661 paquets) rejouée hors ligne donne 39 alertes identiques par règle dans les deux
+  versions. L'aller-retour d'un réglage dure 14 à 18 s, à cheval sur l'anti-répétition de
+  15 s : au-delà, le retour compte à part (CHG-003 du banc, CHG-004, CHG-007). En alternant
+  les versions sur le scénario 7, chacune donne tantôt 6, tantôt 9 CHG-003. Finale : 38 =
+  41 − 3 CHG-005 déjà émises par un scénario 7 lancé juste avant (une par heure).
+- **CHG-006 à 0,00 s** : aucune, ni en v0.6.1 ni en v0.6.0 sur ce VPS. On ne peut donc pas
+  dire que le correctif les supprime. Il en reste une par démo, au scénario 1 (0,13 et
+  0,98 s) : deux drones sous le même sysid émettent la même trame ; c'est justifié.
+- **Temps** : images du labo 7 min 42 s (compilation d'ArduPilot), images Wazuh 2 min 09 s,
+  Wazuh prêt en 55 s, labo prêt en 19 s, une démo ≈ 7 min 40 s.
+- **Mémoire** : 3,0 Go utilisés au total avec labo et Wazuh (0,6 Go au départ) ; indexeur
+  1,5 Go, manager 525 Mo, tableau de bord 173 Mo, relais 33 Mo, capteur 28 Mo.
+- 504 tests, ruff, pre-commit, `wazuh/tests/run.sh` 21/21. Ports publiés sur 127.0.0.1
+  seulement (5760, 8443). Tag local v0.6.1, rien de poussé.
+- **À décider** : le plafond de 50 alertes peut être dépassé selon la cadence du banc
+  (espacer ses réglages, ou relever le plafond) ; signaler les paquets perdus dans le
+  signe de vie, et vider la socket dans un fil dédié.

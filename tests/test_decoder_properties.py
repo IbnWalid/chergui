@@ -5,7 +5,7 @@ automatiquement l'exemple au plus petit cas qui casse encore. Les trames sont
 fabriquées en mémoire uniquement (aucune émission).
 """
 
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 from pymavlink.dialects.v20 import ardupilotmega as mavlink
 
@@ -159,7 +159,13 @@ def test_truncated_frame_loses_no_following_frame(before, truncated, cut, after)
     partial = data[
         : 1 + cut % (len(data) - 1)
     ]  # au moins l'octet de début, jamais la trame entière
-    stream = b"".join(d for d, _ in before) + partial + b"".join(d for d, _ in after)
+    following = b"".join(d for d, _ in after)
+    # Cas réellement ambigu, écarté : la suite commence par les octets exacts qui
+    # manquaient (signature exclue). Le flux contient alors DEUX lectures valides.
+    core = data[:-13] if data[0] == 0xFD and data[2] & 1 else data
+    missing = core[len(partial) :]
+    assume(not (missing and following.startswith(missing)))
+    stream = b"".join(d for d, _ in before) + partial + following
     keys, _ = _decode([stream])
     expected = [e for _, e in before] + [e for _, e in after]
     assert _is_subsequence(expected, keys)

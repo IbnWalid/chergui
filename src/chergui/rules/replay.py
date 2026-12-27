@@ -31,6 +31,7 @@ SIGNING_EPOCH = datetime(2015, 1, 1, tzinfo=UTC)
 TICK = timedelta(microseconds=10)
 LEVEL_UNSIGNED_REPEAT = 10
 LEVEL_SIGNED = 12
+MAX_FUTURE = timedelta(days=1)  # avance tolérée de l'horloge de signature
 MAX_STREAMS = 10_000  # flux (sysid, compid, link_id) suivis au plus : mémoire bornée
 
 
@@ -60,6 +61,10 @@ class Replay(Rule):
         if info is None:
             return []
         link_id, timestamp = info
+        # Un horodatage très en avance ne sert pas de référence : une seule trame forgée
+        # ferait passer toutes les trames légitimes suivantes pour des rejeux (v0.6.1).
+        if signing_time(timestamp) > obs.received_at + MAX_FUTURE:
+            return [self._future_alert(obs, link_id, timestamp)]
         key = (obs.sysid, obs.compid, link_id)
         last = self._last.get(key)
         if last is not None and timestamp <= last:
@@ -87,6 +92,21 @@ class Replay(Rule):
         )
         level = LEVEL_SIGNED if info is not None else LEVEL_UNSIGNED_REPEAT
         return self.alert(obs, description, evidence, dedup_key="identical", level=level)
+
+    def _future_alert(self, obs: Observation, link_id: int, timestamp: int) -> Alert:
+        when = signing_time(timestamp).isoformat(timespec="seconds")
+        evidence = {
+            "indicator": "future_signature_timestamp",
+            "message_type": obs.type,
+            "link_id": link_id,
+            "signature_timestamp": timestamp,
+            "signature_time": when,
+        }
+        description = (
+            f"Horodatage de signature dans le futur ({when}) sur le flux sysid {obs.sysid}/"
+            f"compid {obs.compid}/link_id {link_id} : trame forgée ou horloge déréglée"
+        )
+        return self.alert(obs, description, evidence, dedup_key=f"future:{link_id}")
 
     def _timestamp_alert(self, obs: Observation, link_id: int, timestamp: int, last: int) -> Alert:
         backwards_s = (last - timestamp) * TICK.total_seconds()

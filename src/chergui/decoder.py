@@ -46,14 +46,25 @@ MAX_UNKNOWN_CHAIN = 8
 class FrameDecoder:
     """Découpe un flux d'octets en messages MAVLink, avec resynchronisation octet par octet."""
 
-    def __init__(self) -> None:
-        """Prépare un analyseur pymavlink passif (sans sortie), un tampon et un compteur."""
+    def __init__(self, datagrams: bool = False) -> None:
+        """Prépare un analyseur pymavlink passif (sans sortie), un tampon et un compteur.
+
+        ``datagrams`` : chaque appel à :meth:`feed` apporte un datagramme entier. Une
+        trame qui finit exactement avec lui est complète : rien à attendre pour lever
+        un doute sur sa signature ou sur un message hors dialecte (v0.6.1).
+        """
+        self._datagrams = datagrams
         self._parser = mavlink.MAVLink(file=None)
         self._buffer = bytearray()
         # Vrai pendant flush() : plus aucun octet n'arrivera, rien ne peut être attendu.
         self._final = False
         # Nombre de fausses amorces ou trames corrompues écartées.
         self.bad_frames = 0
+
+    @property
+    def pending(self) -> bool:
+        """Indique si des octets attendent la suite d'une trame."""
+        return bool(self._buffer)
 
     def feed(self, data: bytes) -> list[mavlink.MAVLink_message]:
         """Ajoute des octets reçus et renvoie les messages complets et valides.
@@ -147,7 +158,7 @@ class FrameDecoder:
             # que la signature manquait : on garde la trame (son CRC est bon) mais
             # on ne consomme pas la suite, sinon la trame suivante serait avalée.
             signature_start = end - SIGNATURE_LEN
-            hidden = self._known_frame_inside(signature_start, end)
+            hidden = self._known_frame_inside(signature_start, end, self._closes_datagram(end))
             if hidden == "wait":
                 return "wait", None, 0
             if hidden == "found":
@@ -159,6 +170,13 @@ class FrameDecoder:
             # Sinon, une fausse amorce suivie d'octets quelconques avalerait le flux.
             if depth >= MAX_UNKNOWN_CHAIN:
                 return "bad", None, 0
+            if self._closes_datagram(end):
+                # Longueur annoncée = fin du datagramme : trame entière, sauf si elle
+                # recouvre une trame vérifiable.
+                if self._known_frame_inside(pos + 1, end, closed=True) != "none":
+                    return "bad", None, 0
+                message._header = _read_header(self._buffer, pos)
+                return "ok", message, size
             if len(self._buffer) == end:
                 return "wait", None, 0
             if self._buffer[end] not in MAGICS:
@@ -174,20 +192,24 @@ class FrameDecoder:
             message._header = _read_header(self._buffer, pos)
         return "ok", message, size
 
-    def _known_frame_inside(self, start: int, end: int) -> str:
+    def _closes_datagram(self, end: int) -> bool:
+        """Indique si la trame qui finit à ``end`` finit aussi le datagramme reçu."""
+        return self._datagrams and not self._final and len(self._buffer) == end
+
+    def _known_frame_inside(self, start: int, end: int, closed: bool = False) -> str:
         """Cherche une trame connue et valide qui commencerait entre ``start`` et ``end``.
 
         Si une telle trame existe, le candidat inconnu qui la recouvre est une
         fausse amorce. Renvoie ``"found"``, ``"wait"`` (trame intérieure encore
-        incomplète) ou ``"none"``.
+        incomplète) ou ``"none"``. ``closed`` : plus aucun octet n'est attendu.
         """
         pos = self._next_magic(start)
         while 0 <= pos < end:
             size = self._frame_size(pos)
             if size is None or len(self._buffer) < pos + (size or 0):
-                if not self._final:
+                if not (self._final or closed):
                     return "wait"
-                # Fin de flux : une trame intérieure incomplète ne sera jamais valide.
+                # Rien ne suivra : une trame intérieure incomplète ne sera jamais valide.
                 pos = self._next_magic(pos + 1)
                 continue
             if size:

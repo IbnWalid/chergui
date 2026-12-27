@@ -38,14 +38,14 @@
   <rule id="100203" level="8">
     <if_sid>100200</if_sid>
     <field name="rule.id">^CHG-003$</field>
-    <description>Chergui CHG-003 : commande MAVLink critique non signée ($(evidence.message_type)) vers sysid $(evidence.target_system)</description>
+    <description>Chergui CHG-003 : commande MAVLink critique sans signature fiable ($(evidence.message_type)) vers sysid $(evidence.target_system)</description>
     <group>chergui_unsigned_command,</group>
   </rule>
 
   <rule id="100213" level="6">
     <if_sid>100203</if_sid>
     <field name="rule.level">^6$</field>
-    <description>Chergui CHG-003 : commande MAVLink de contrôle non signée ($(evidence.message_type)) vers sysid $(evidence.target_system)</description>
+    <description>Chergui CHG-003 : commande MAVLink de contrôle sans signature fiable ($(evidence.message_type)) vers sysid $(evidence.target_system)</description>
     <group>chergui_unsigned_command,</group>
   </rule>
 

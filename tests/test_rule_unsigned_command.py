@@ -48,6 +48,7 @@ def test_unsigned_command_long_raises_alert():
         "message_type": "COMMAND_LONG",
         "criticality": "critical",
         "signing_expected": False,
+        "signature": "absent",
         "target_system": 1,
         "target_component": 1,
         "target_name": "drone1",
@@ -100,8 +101,13 @@ def test_broadcast_is_expected_signed_if_a_vehicle_expects_it():
     assert alert.level == 12
 
 
-def test_signed_command_raises_nothing():
-    assert _check(_arm(), signed=True) == []
+def test_signed_command_raises_nothing_when_target_expects_signing():
+    assert _check(_arm(), signed=True, rule=UnsignedCommand(SIGNED_FLEET)) == []
+
+
+def test_unexpected_signature_is_as_suspect_as_none():
+    (alert,) = _check(_arm(), signed=True)
+    assert (alert.level, alert.evidence["signature"]) == (8, "unexpected")
 
 
 def test_set_mode_and_command_int_are_commands():
