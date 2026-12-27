@@ -11,7 +11,9 @@ compris quand ils sont mauvais.
 - Il **manque** tout ce qui est petit ou bref : c'est le prix de ses seuils.
 - CHG-011 se trompe quand le Remote ID a 2 à 3 s de retard à 20 m/s, et se laisse
   **contourner** par un émetteur qui annonce une très mauvaise précision.
-- CHG-006 prend un identifiant dupliqué pour un rejeu.
+- CHG-006 prend un identifiant dupliqué pour un rejeu. Elle se trompe aussi quand le capteur
+  **perd des paquets** : une fausse alerte pendant une des deux démos finales, dans la même
+  demi-minute que 562 paquets perdus. Le banc ne le voit pas : il lit des fichiers.
 - CHG-010 n'a pas été évaluée, et CHG-006 seulement pour ses fausses alertes.
 
 Ces chiffres sont **optimistes** : les règles ont été mises au point dans ce même labo

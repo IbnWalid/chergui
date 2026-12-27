@@ -890,3 +890,37 @@ Trois cases de la feuille de route touchent les mêmes fichiers (`lab/demo.sh`,
 - **À décider** : le plafond de 50 alertes peut être dépassé selon la cadence du banc
   (espacer ses réglages, ou relever le plafond) ; signaler les paquets perdus dans le
   signe de vie, et vider la socket dans un fil dédié.
+
+## 2026-12-27 — v0.7 : mesurer (branche feat/0.7-benchmark)
+
+- **Paquets perdus** : lus chaque seconde (`PACKET_STATISTICS`, remis à zéro par le noyau à
+  chaque lecture), total dans le signe de vie. CHG-000 si trois périodes de 10 s de suite en
+  perdent : une rafale isolée est normale, une perte qui dure dégrade la détection. Une
+  alerte par épisode, au plus une toutes les 5 min. Wazuh : 100292.
+- **Démo stable** : réglages du banc espacés d'au moins 25 s, même d'un scénario à l'autre,
+  et un seul `PARAM_SET` en diffusion pour la flotte. Sans la diffusion, l'espacement seul
+  aurait dépassé 50. Anti-répétition (15 s) et plafond (50) inchangés. Rodage : 43 ;
+  deux démos finales enchaînées : 42 puis 43, compte Wazuh identique.
+- **CHG-009 hors ligne** : `.pcap` et `.tlog` lus à l'heure de capture (ADR-0014). Un
+  fichier brut n'a pas d'heure : la règle y reste muette, au lieu de mesurer la lecture.
+- **Jeux publics** (docs/datasets.md) : deux utilisés, quatre sous licence claire mais sans
+  trames, sept écartés (licence absente, compte obligatoire ou jeu non publié).
+- **Convertisseurs** : ce que MAVHoney n'enregistre pas (sysid, séquence, signature) est
+  supposé, donc seule CHG-003 y est évaluée. Les trames Bluetooth au CRC faux sont écartées :
+  elles donnaient des positions impossibles, à 100 km.
+- **`chergui bench`** (ADR-0015) : mesures par événement. Défaut trouvé en l'utilisant : une
+  alerte validait deux événements voisins et cachait un manque de CHG-008. Corrigé, test
+  d'abord ; le rappel de CHG-008 est passé de 0,75 à 0,50.
+- **Résultats** (docs/benchmark.md) : aucun seuil touché. Mauvais : CHG-011 contournable en
+  annonçant une précision très mauvaise, 7 fausses alertes si le Remote ID a 2 à 3 s de
+  retard ; CHG-008 muette 60 s après une alerte ; CHG-006 confond doublon et rejeu.
+- **Fausse CHG-006 à la démo 2** (scénario 7, l'alerte de plus) : le nouveau compteur montre
+  562 paquets perdus dans la même demi-minute, cause probable. La capture perd encore des
+  paquets en rafale : 232 pendant la démo 1, 677 pendant la démo 2. Pas de CHG-000 : ces
+  pertes sont brèves. Vider la socket dans un fil dédié reste à faire.
+- **Dépendances** : aucune ajoutée.
+- **À relire** : la correction de CHG-011 et de CHG-008 est hors de ce lot. La faire sur des
+  données **différentes** de celles du banc. Version toujours 0.6.1 dans `pyproject.toml`,
+  pas de tag : non demandés.
+- **Non évalué** : CHG-010 (aucune donnée) et la détection de rejeu de CHG-006 (il faudrait
+  injecter des trames, hors charte).
