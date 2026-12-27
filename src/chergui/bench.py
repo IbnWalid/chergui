@@ -17,7 +17,8 @@ Commande ``chergui bench MANIFESTE…``. Un manifeste YAML décrit des captures 
 Définitions, par règle :
 
 - **rappel** : événements détectés / événements. Détecté = au moins une alerte de la même
-  règle (et du même sysid s'il est donné) entre ``start`` et ``end + grace_s`` ;
+  règle (et du même sysid s'il est donné) entre ``start`` et ``end + grace_s``. Une alerte
+  ne valide qu'un événement, le dernier commencé ;
 - **précision** : alertes tombées dans un événement / alertes émises ;
 - **faux positifs par heure** : les autres alertes / durée des captures évaluées ;
 - **délai** : de ``start`` à la première alerte juste (médiane et maximum).
@@ -255,22 +256,26 @@ def score(
     names = {a["rule"]["id"] for a in kept} | {e.rule for e in recording.events}
     scores = {name: RuleScore(hours=hours) for name in sorted(names | (recording.rules or set()))}
     false_alerts = []
+    hits: dict[int, list[datetime]] = {}  # indice de l'événement → heures de ses alertes
     for alert in kept:
-        right = any(e.covers(alert, grace) for e in recording.events)
+        # Une alerte ne valide qu'UN événement, le dernier commencé : l'alerte du retour à
+        # la normale ne doit pas faire croire que l'aller avait été vu.
+        covering = [i for i, e in enumerate(recording.events) if e.covers(alert, grace)]
         entry = scores[alert["rule"]["id"]]
-        if right:
+        if covering:
             entry.true_alerts += 1
+            latest = max(covering, key=lambda i: recording.events[i].start)
+            hits.setdefault(latest, []).append(datetime.fromisoformat(alert["timestamp"]))
         else:
             entry.false_alerts += 1
             false_alerts.append(alert)
     missed = []
-    for event in recording.events:
+    for index, event in enumerate(recording.events):
         entry = scores[event.rule]
         entry.events += 1
-        hits = [datetime.fromisoformat(a["timestamp"]) for a in kept if event.covers(a, grace)]
-        if hits:
+        if index in hits:
             entry.detected += 1
-            entry.delays_s.append(max(0.0, (min(hits) - event.start).total_seconds()))
+            entry.delays_s.append(max(0.0, (min(hits[index]) - event.start).total_seconds()))
         else:
             missed.append(event)
     return scores, false_alerts, missed

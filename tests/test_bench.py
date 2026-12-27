@@ -169,3 +169,12 @@ def test_raw_file_without_time_is_refused(manifest, capsys):
     manifest.write_text(yaml.safe_dump(data))
     assert main(["bench", str(manifest)]) == 2
     assert "horodatée" in capsys.readouterr().err
+
+
+def test_one_alert_validates_a_single_event(tmp_path):
+    """Événements rapprochés : l'alerte revient au dernier commencé, pas aux deux."""
+    recording = Recording(tmp_path, (event("CHG-008", 10, 25), event("CHG-008", 35, 50)))
+    scores, false_alerts, missed = score([alert("CHG-008", 36, sysid=0)], recording, 1, 15)
+    result = scores["CHG-008"]
+    assert (result.detected, result.true_alerts, false_alerts) == (1, 1, [])
+    assert result.delays_s == [1] and missed == [recording.events[0]]
