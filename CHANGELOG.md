@@ -18,6 +18,7 @@ Mesurer la détection : banc d'évaluation, jeux publics, et un capteur qui dit 
   Nombre d'alertes stable (43), plafond inchangé (50).
 - `chergui bench` : précision, rappel, faux positifs par heure et délai de détection, par
   règle, sur des captures étiquetées (ADR-0015).
+- `benchmark/convert.py` : MAVHoney-D46 et captures Open Drone ID vers `.tlog`.
 
 ### Corrigé
 - CHG-009 hors ligne : mesurée à l'heure de capture. Sur un gros fichier brut, la durée de

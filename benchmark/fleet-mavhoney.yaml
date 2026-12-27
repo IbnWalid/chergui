@@ -1,0 +1,11 @@
+# Flotte supposée pour MAVHoney-D46 (docs/datasets.md) : le véhicule simulé par le pot de
+# miel, et l'identité que benchmark/convert.py donne aux visiteurs. Aucun seuil modifié.
+# cooldown_s 0 : chaque message du jeu est jugé, y compris dans une même session.
+allowed_emitters:
+  - {name: pot-de-miel, sysid: 1, compids: [1]}
+  - {name: visiteur, sysid: 255, compids: [190], role: ground_station}
+
+alerts:
+  cooldown_s: 0
+
+rules: {}
