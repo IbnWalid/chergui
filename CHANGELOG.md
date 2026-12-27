@@ -20,6 +20,8 @@ Mesurer la détection : banc d'évaluation, jeux publics, et un capteur qui dit 
   règle, sur des captures étiquetées (ADR-0015).
 - `benchmark/convert.py` : MAVHoney-D46 et captures Open Drone ID vers `.tlog`.
 - `benchmark/remote_id.py` : corpus Remote ID hors ligne et reproductible pour CHG-011.
+- `docs/benchmark.md` : résultats, y compris ce que Chergui manque ; sessions étiquetées du
+  labo simulé (`benchmark/lab-session.sh`, `benchmark/label.py`).
 
 ### Corrigé
 - CHG-009 hors ligne : mesurée à l'heure de capture. Sur un gros fichier brut, la durée de

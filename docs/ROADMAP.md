@@ -73,3 +73,14 @@
 - [x] Signe de vie du capteur : un battement régulier, et une règle Wazuh qui alerte en son absence. Scénario : arrêter le capteur.
 - [x] CHG-011 « incohérence Remote ID » : position annoncée par OPEN_DRONE_ID_LOCATION comparée à la position de télémétrie du même drone. Vérifier si ArduPilot SITL peut émettre ces messages (option opendroneid) ; sinon, tests sur trames fabriquées seulement.
 - [x] Modèle de menaces (brouillage de la liaison d'alerte, usurpation de Remote ID), README, démo et Wazuh à jour.
+
+## Fait — v0.7 : mesurer
+
+- [x] Paquets perdus par le noyau comptés dans le signe de vie, CHG-000 si la perte dure.
+- [x] Réglages du banc de démo espacés : nombre d'alertes stable, plafond gardé à 50.
+- [x] CHG-009 hors ligne à l'heure de capture (`.pcap`, `.tlog`).
+- [x] docs/datasets.md : jeux MAVLink publics, licence, format, étiquettes.
+- [x] Convertisseurs vers `.tlog`, avec tests.
+- [x] `chergui bench` : précision, rappel, faux positifs par heure, délai, par règle.
+- [x] docs/benchmark.md : résultats reproductibles, y compris les mauvais.
+- [x] Corpus Remote ID hors ligne pour CHG-011.

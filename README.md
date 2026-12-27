@@ -195,12 +195,15 @@ Option `--pause N` : secondes entre deux scénarios (5 par défaut), pour commen
 | `src/chergui/dashboard/` | Tableau de bord web en lecture seule (`chergui dashboard`) |
 | `src/chergui/privileges.py` | Abandon des privilèges après ouverture de la capture |
 | `src/chergui/config.py`, `alerts.py` | Flotte en YAML (liste blanche), format des alertes |
+| `src/chergui/bench.py`, `benchmark/` | Banc d'évaluation (`chergui bench`), convertisseurs de jeux publics, corpus Remote ID |
 | `lab/` | Labo Docker : ArduCopter SITL, mavlink-router, capteur, scénarios, Wazuh |
 | `wazuh/` | Décodeur et règles Wazuh des alertes Chergui |
 
 Documentation : [décisions d'architecture](docs/adr/README.md),
 [format des alertes](docs/alert-format.md),
-[modèle de menaces](docs/threat-model.md), [journal](docs/JOURNAL.md).
+[modèle de menaces](docs/threat-model.md),
+[évaluation, y compris ce qui est manqué](docs/benchmark.md),
+[jeux de données](docs/datasets.md), [journal](docs/JOURNAL.md).
 
 ## Charte : 100 % défensif
 
