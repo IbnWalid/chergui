@@ -10,6 +10,8 @@
   lecture seule sur http://127.0.0.1:8765 (boucle locale uniquement).
 - ``chergui forward --from alerts.json --to tcp:siem:514 --state état.json`` :
   relais des alertes vers le SIEM, avec renvoi après coupure (ADR-0012).
+- ``chergui bench manifeste.yaml`` : évaluation sur des captures étiquetées (précision,
+  rappel, faux positifs par heure, délai de détection), par règle (ADR-0015).
 """
 
 import argparse
@@ -24,6 +26,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from chergui import __version__
+from chergui import bench as bench_module
 from chergui.audit import Auditor, to_markdown
 from chergui.config import ConfigError, load_config
 from chergui.dashboard.server import DashboardServer, parse_listen
@@ -143,6 +146,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="au premier démarrage, transmettre tout le fichier (sinon : seulement la suite)",
     )
+    bench_cmd = commands.add_parser(
+        "bench", help="évalue les règles sur des captures étiquetées (hors ligne)"
+    )
+    bench_cmd.add_argument("manifests", nargs="+", metavar="MANIFESTE", help="fichiers YAML")
+    bench_cmd.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    bench_cmd.add_argument("--output", help="fichier du rapport (défaut : sortie standard)")
     return parser
 
 
@@ -368,6 +377,28 @@ def _forward(args: argparse.Namespace) -> int:
     return 0
 
 
+def _bench(args: argparse.Namespace) -> int:
+    """Commande ``bench`` : évalue chaque manifeste et écrit un rapport unique."""
+    try:
+        manifests = [bench_module.load_manifest(path) for path in args.manifests]
+        reports = [bench_module.evaluate(manifest) for manifest in manifests]
+        if args.format == "json":
+            text = json.dumps(reports, ensure_ascii=False, indent=2) + "\n"
+        else:
+            text = "\n".join(bench_module.to_markdown(report) for report in reports)
+        if args.output:
+            Path(args.output).write_text(text, encoding="utf-8")
+        else:
+            print(text, end="")
+    except bench_module.BenchError as error:
+        print(f"chergui bench : {error}", file=sys.stderr)
+        return 2
+    except OSError as error:
+        print(f"chergui bench : rapport non écrit ({error})", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _build_engine(config_path: str) -> RuleEngine:
     """Charge la configuration et prépare le moteur de règles."""
     fleet = load_config(config_path)
@@ -388,5 +419,7 @@ def main(argv: list[str] | None = None) -> int:
         return _dashboard(args)
     if args.command == "forward":
         return _forward(args)
+    if args.command == "bench":
+        return _bench(args)
     parser.print_help()
     return 0

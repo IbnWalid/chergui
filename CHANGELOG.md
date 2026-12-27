@@ -16,6 +16,8 @@ Mesurer la détection : banc d'évaluation, jeux publics, et un capteur qui dit 
 - `file:` lit les captures horodatées `.pcap` et `.tlog` (ADR-0014).
 - Démo : réglages du banc espacés de 25 s, un seul `PARAM_SET` en diffusion pour la flotte.
   Nombre d'alertes stable (43), plafond inchangé (50).
+- `chergui bench` : précision, rappel, faux positifs par heure et délai de détection, par
+  règle, sur des captures étiquetées (ADR-0015).
 
 ### Corrigé
 - CHG-009 hors ligne : mesurée à l'heure de capture. Sur un gros fichier brut, la durée de
